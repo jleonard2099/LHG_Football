@@ -421,11 +421,17 @@ Dim Shared intFoulPending, intOnPlay
 Dim Shared isOT, isRetBase, isSack
 Dim Shared kickDist, kickRetIdx, kneelPlay
 
+Dim Shared kickingTeam, receivingTeam
+Dim Shared kickPendingAutoFirst
+Dim Shared kickPendingFlag, kickPendingFoulLine
+Dim Shared kickPendingIsOffsides, kickPendingIsRetBase
+Dim Shared kickPrevLongYds, kickRetCredited
+
 Dim Shared lastPlayPenalty, lastPlayType, last2PlayType, last3PlayType, lastPlayYards
 Dim Shared loseDown, nbrLines, otPossBeforeSwap
 Dim Shared P1, pendingFoulTeam, playContex
 Dim Shared playerMode, playerOpt, playType
-Dim Shared playCall, playContext, playSegment
+'Dim Shared playCall, playContext, playSegment
 Dim Shared periodNbr, puntRetIdx
 Dim Shared overtimeOpt, overuseAdj, nbrScores
 Dim Shared quarter, qback, qbTakeKnee
@@ -434,7 +440,6 @@ Dim Shared rushBase, rushEra
 Dim Shared scoreX0, scorePenaltyType, snapD, snapP1
 Dim Shared sndOpt, startYds, useTicker, windScreenDir
 Dim Shared totalSTPenalties, windFavorTeam, YF
-
 
 'playSegment appears to represent a position in the order of a play
 '0   Start clock
@@ -452,11 +457,14 @@ Dim Shared totalSTPenalties, windFavorTeam, YF
 Dim Shared XD, XE
 
 Dim Shared fumbRetYdLine!, gameClock!
+Dim Shared kickEnforceYdLine!
+Dim Shared kickPendingEnforceYdLine!, kickPendingPenYds!
+Dim Shared kickRetYdsCredited!, koSnapYdLine!
 Dim Shared pbpDelay!, penaltyYds!
 Dim Shared playTimeCharged!, snapYdsToFirst!, timeElapsed!
 
 Dim Shared ydsToFirst As Single
-Dim Shared ydsGained As Single, ydLine As Single, ydLineTeam As Single, ydsToScore As Single
+'Dim Shared ydsGained As Single, ydLine As Single, ydLineTeam As Single, ydsToScore As Single
 
 Dim Shared pbpText$(1 To MAX_PBP_LINES)
 
@@ -522,12 +530,13 @@ Dim Shared sackStatsTeam(1, 1), schedOptions(20)
 Dim Shared wrNumRec(1, 9), wrYdsPerC(1, 9), XD(1)
 Dim Shared ydsPerComp(1), ydsPerCompPctAdj(50, 2), ydsPerPunt(1, 2)
 
-
 Dim Shared ST%(1 To 32), SX%(1 To 32, 0 To 1, 0 To 14)
 
 Dim scheduleFile$
 
-Dim Shared defTeam$, gameStadium$, markers$
+Dim Shared defTeam$
+Dim Shared kickPendingPenString$, kickPrevLongTD$
+Dim Shared gameStadium$, markers$
 Dim Shared pbpString$, penaltyString$, targetWRName$, YN$
 
 Dim Shared defFormation$(1 To 10)
@@ -545,3 +554,4 @@ Dim Shared tickerPeriod$(14), wdRec$(1, 5)
 
 Dim Shared gameLongIntTD$(1, 9), gameLongKRTD$(1, 2), gameLongPRTD$(1, 2)
 Dim Shared gameLongRunTD$(1, 17), gameLongPassTD$(1, 3), gameLongRecTD$(1, 20)
+
