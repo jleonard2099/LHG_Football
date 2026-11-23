@@ -378,7 +378,7 @@ Dim divTeamNames$(60), leagRecText$(60)
 '----------------------------------------
 Dim evalDown, freePlayYdsGained, freePlayYdsToFirst
 Dim koPenalty, openKickTeam, pendingFlag
-Dim playResultSafety, playResultTD, prPenalty
+Dim prPenalty
 Dim spotFoul, spotFromGain
 Dim tbLine, tickerStart, winTeam
 
@@ -386,13 +386,16 @@ Dim downYds!, evalYdsToFirst!, pendingPenYds!
 
 Dim actualAttendance&, avgAttendance&
 
+Dim scheduleFile$
+
 Dim blitzCovAdj(5, 10, 14)
 Dim hasRunFF(1), hasRunRBPass(1), hasRunRev(1)
 
 Dim playActAdj(2, 21)
 
 Dim Shared I4 As Single
-Dim Shared catchYL!, evalYdLine!, infracOffset!
+Dim Shared catchYL!, evalYdLine!
+Dim Shared infracOffset!, intRetYdsCredited!
 Dim Shared kickYL!
 
 ' Shared / Global
@@ -403,16 +406,18 @@ Dim Shared ballPosCmpAdj, passTypeCmpAdj, windCmpAdj
 Dim Shared autoPlay, avgRecYds, ballFumbled, BW
 Dim Shared catchPctSuccess, chainStart, chainEnd
 Dim Shared checkFumbRev, chosenPlay
-Dim Shared convChoice, convGood, defPlayer, enforceOnKO
+Dim Shared convChoice, convGood, convIntPending
 Dim Shared coverage, compTeam, catchYds, currDown ', compOffense
+Dim Shared defPlayer, enforceOnKO
 Dim Shared D, deferCompile, dLine
-
 Dim Shared endAllGames, endYds, endZone, expCompPct
 Dim Shared fgAttLine, fgSuccessChance, ffPctSuccess
 Dim Shared firstDownClockOpt, fleaFlicker, foulLine
-Dim Shared fumbleRoll, fumbleChance, fumbPlayType, fumbleRating
+Dim Shared fumbTeam, fumbleRoll, fumbleChance, fumbPlayType, fumbleRating
 Dim Shared gameLoc, gameOver, goalLnYdAdj, goalPostAdj, halfTime
 Dim Shared halfbackPass, impactTeam, intChance, intRetPenalty
+
+Dim Shared intPrevLongYds, intRetTDCredited
 
 'These all seem to only be used for loops, but it is difficult to confirm
 Dim Shared I1, I3, I5, I6, I7, I8
@@ -420,21 +425,21 @@ Dim Shared I1, I3, I5, I6, I7, I8
 Dim Shared intFoulPending, intOnPlay
 Dim Shared isOT, isRetBase, isSack
 Dim Shared kickDist, kickRetIdx, kneelPlay
-
 Dim Shared kickingTeam, receivingTeam
 Dim Shared kickPendingAutoFirst
 Dim Shared kickPendingFlag, kickPendingFoulLine
 Dim Shared kickPendingIsOffsides, kickPendingIsRetBase
+Dim Shared kickPendingType
 Dim Shared kickPrevLongYds, kickRetCredited
-
-Dim Shared lastPlayPenalty, lastPlayType, last2PlayType, last3PlayType, lastPlayYards
+Dim Shared lastConvChoice, lastPlayPenalty, lastPlayType, last2PlayType, last3PlayType, lastPlayYards
 Dim Shared loseDown, nbrLines, otPossBeforeSwap
-Dim Shared P1, pendingFoulTeam, playContex
-Dim Shared playerMode, playerOpt, playType
-'Dim Shared playCall, playContext, playSegment
-Dim Shared periodNbr, puntRetIdx
+Dim Shared P1, patGood, pendingFoulTeam, pendingScore
+Dim Shared playContex, playerMode, playerOpt, playType
+Dim Shared playCall, playContext
+Dim Shared playResultSafety, playResultTD
+Dim Shared playSegment, periodNbr, puntRetIdx
 Dim Shared overtimeOpt, overuseAdj, nbrScores
-Dim Shared quarter, qback, qbTakeKnee
+Dim Shared quarter, qback, qbTakeKnee, reuseConvChoice
 Dim Shared ruleOptColl, ruleOptPro, ruleOptType
 Dim Shared rushBase, rushEra
 Dim Shared scoreX0, scorePenaltyType, snapD, snapP1
@@ -459,12 +464,13 @@ Dim Shared XD, XE
 Dim Shared fumbRetYdLine!, gameClock!
 Dim Shared kickEnforceYdLine!
 Dim Shared kickPendingEnforceYdLine!, kickPendingPenYds!
+Dim Shared kickPendingRetEndYL!
 Dim Shared kickRetYdsCredited!, koSnapYdLine!
 Dim Shared pbpDelay!, penaltyYds!
 Dim Shared playTimeCharged!, snapYdsToFirst!, timeElapsed!
 
 Dim Shared ydsToFirst As Single
-'Dim Shared ydsGained As Single, ydLine As Single, ydLineTeam As Single, ydsToScore As Single
+Dim Shared ydsGained As Single, ydLine As Single, ydLineTeam As Single, ydsToScore As Single
 
 Dim Shared pbpText$(1 To MAX_PBP_LINES)
 
@@ -532,9 +538,7 @@ Dim Shared ydsPerComp(1), ydsPerCompPctAdj(50, 2), ydsPerPunt(1, 2)
 
 Dim Shared ST%(1 To 32), SX%(1 To 32, 0 To 1, 0 To 14)
 
-Dim scheduleFile$
-
-Dim Shared defTeam$
+Dim Shared defTeam$, intPrevLongTD$
 Dim Shared kickPendingPenString$, kickPrevLongTD$
 Dim Shared gameStadium$, markers$
 Dim Shared pbpString$, penaltyString$, targetWRName$, YN$
