@@ -376,9 +376,9 @@ Dim divTeamNames$(60), leagRecText$(60)
 '----------------------------------------
 ' Used in Game Routines
 '----------------------------------------
+Dim defPenThisPlay
 Dim evalDown, freePlayYdsGained, freePlayYdsToFirst
-Dim koPenalty, openKickTeam, pendingFlag
-Dim prPenalty
+Dim koPenalty, openKickTeam, pendingFlag, prPenalty
 Dim spotFoul, spotFromGain
 Dim tbLine, tickerStart, winTeam
 
@@ -386,7 +386,7 @@ Dim downYds!, evalYdsToFirst!, pendingPenYds!
 
 Dim actualAttendance&, avgAttendance&
 
-Dim scheduleFile$
+Dim pendingPenString$, scheduleFile$
 
 Dim blitzCovAdj(5, 10, 14)
 Dim hasRunFF(1), hasRunRBPass(1), hasRunRev(1)
@@ -406,9 +406,10 @@ Dim Shared ballPosCmpAdj, passTypeCmpAdj, windCmpAdj
 Dim Shared autoPlay, avgRecYds, ballFumbled, BW
 Dim Shared catchPctSuccess, chainStart, chainEnd
 Dim Shared checkFumbRev, chosenPlay
-Dim Shared convChoice, convGood, convIntPending
-Dim Shared coverage, compTeam, catchYds, currDown ', compOffense
-Dim Shared defPlayer, enforceOnKO
+Dim Shared conv2PtPending, convChoice, convGood
+Dim Shared convIntPending, convPenGoalCap
+Dim Shared coverage, compTeam, catchYds, currDown
+'Dim Shared defPlayer, enforceOnKO
 Dim Shared D, deferCompile, dLine
 Dim Shared endAllGames, endYds, endZone, expCompPct
 Dim Shared fgAttLine, fgSuccessChance, ffPctSuccess
@@ -421,18 +422,16 @@ Dim Shared intPrevLongYds, intRetTDCredited
 
 'These all seem to only be used for loops, but it is difficult to confirm
 Dim Shared I1, I3, I5, I6, I7, I8
-
-Dim Shared intFoulPending, intOnPlay
+Dim Shared intDefPlayer, intFoulPending, intOnPlay, intQBCredited
 Dim Shared isOT, isRetBase, isSack
 Dim Shared kickDist, kickRetIdx, kneelPlay
 Dim Shared kickingTeam, receivingTeam
-Dim Shared kickPendingAutoFirst
-Dim Shared kickPendingFlag, kickPendingFoulLine
+Dim Shared kickPendingAutoFirst, kickPendingFoulLine
 Dim Shared kickPendingIsOffsides, kickPendingIsRetBase
 Dim Shared kickPendingType
 Dim Shared kickPrevLongYds, kickRetCredited
 Dim Shared lastConvChoice, lastPlayPenalty, lastPlayType, last2PlayType, last3PlayType, lastPlayYards
-Dim Shared loseDown, nbrLines, otPossBeforeSwap
+Dim Shared lineToGainOffset, loseDown, nbrLines, otPossBeforeSwap
 Dim Shared P1, patGood, pendingFoulTeam, pendingScore
 Dim Shared playContex, playerMode, playerOpt, playType
 Dim Shared playCall, playContext
@@ -444,7 +443,8 @@ Dim Shared ruleOptColl, ruleOptPro, ruleOptType
 Dim Shared rushBase, rushEra
 Dim Shared scoreX0, scorePenaltyType, snapD, snapP1
 Dim Shared sndOpt, startYds, useTicker, windScreenDir
-Dim Shared totalSTPenalties, windFavorTeam, YF
+Dim Shared toBeforeSnap, totalSTPenalties
+Dim Shared windFavorTeam
 
 'playSegment appears to represent a position in the order of a play
 '0   Start clock
@@ -461,16 +461,16 @@ Dim Shared totalSTPenalties, windFavorTeam, YF
 'The below 2 variables are related to scout report
 Dim Shared XD, XE
 
-Dim Shared fumbRetYdLine!, gameClock!
+Dim Shared convPenYds!, fumbRetYdLine!, gameClock!
 Dim Shared kickEnforceYdLine!
 Dim Shared kickPendingEnforceYdLine!, kickPendingPenYds!
 Dim Shared kickPendingRetEndYL!
 Dim Shared kickRetYdsCredited!, koSnapYdLine!
-Dim Shared pbpDelay!, penaltyYds!
-Dim Shared playTimeCharged!, snapYdsToFirst!, timeElapsed!
+Dim Shared pbpDelay!, penaltyYds!, playTimeCharged!
+Dim Shared resultLine!, snapYdsToFirst!, timeElapsed!
 
 Dim Shared ydsToFirst As Single
-Dim Shared ydsGained As Single, ydLine As Single, ydLineTeam As Single, ydsToScore As Single
+'Dim Shared ydsGained As Single, ydLine As Single, ydLineTeam As Single, ydsToScore As Single
 
 Dim Shared pbpText$(1 To MAX_PBP_LINES)
 
@@ -558,4 +558,3 @@ Dim Shared tickerPeriod$(14), wdRec$(1, 5)
 
 Dim Shared gameLongIntTD$(1, 9), gameLongKRTD$(1, 2), gameLongPRTD$(1, 2)
 Dim Shared gameLongRunTD$(1, 17), gameLongPassTD$(1, 3), gameLongRecTD$(1, 20)
-
