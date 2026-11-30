@@ -1,7 +1,7 @@
 $Debug
 $Color:32
 
-Const GAME_VERSION$ = "7.3"
+Const GAME_VERSION$ = "7.36"
 Const MAX_FILES = 10240
 Const MAX_CAREER_YEARS = 15
 Const MAX_CONFERENCES = 40
@@ -58,17 +58,6 @@ DefInt A-Z
 '$Include: 'BoxRoutines.bi'
 '$Include: 'FileTeamSelection.bi'
 '$Include: 'Variables.bi'
-
-Dim Shared defPlayer, enforceOnKO
-Dim Shared kickPending
-
-Dim Shared ydsGained As Single, ydLine As Single, ydLineTeam As Single, ydsToScore As Single
-
-Dim Shared puntSaveTeam!(7), puntSaveRet!(2, 2), puntSaveLong!(2), puntSaveLongTD$(2)
-
-'-- FOR TESTING --
-Dim Shared scoringPlays(50, 6)
-
 '$Include: 'MainRoutines.bi'
 '$Include: 'TITLE.bi'
 
@@ -6498,7 +6487,6 @@ Sub FOOTBALL ()
 
                     '+1 = conversion Good
                     scoringPlays(nbrScores, 4) = scoringPlays(nbrScores, 4) + 1
-
                     Call SETSCREEN
 
                 Else
@@ -6961,7 +6949,7 @@ Sub FOOTBALL ()
 
                 Case 2 + teamRat_GAME(P1, 0) To 14 + teamRat_GAME(P1, 0)
                     pbpString$ = "*** PENALTY - OFF - HOLDING"
-                    penaltyYds! = GetOffHoldingPenYds
+                    penaltyYds! = GetOffHoldingPenYds%
                     Call AppendPenaltyYards(0)
                     flagOnPlay = 1
                     isOffHold = 1
@@ -7025,7 +7013,7 @@ Sub FOOTBALL ()
 
                 Case 1 To 16 + teamRat_GAME(P1, 0)
                     pbpString$ = "*** PENALTY - OFF - HOLDING"
-                    penaltyYds! = GetOffHoldingPenYds
+                    penaltyYds! = GetOffHoldingPenYds%
                     Call AppendPenaltyYards(0)
                     flagOnPlay = 1
                     isOffHold = 1
@@ -8802,12 +8790,12 @@ Sub FOOTBALL ()
     ydLine = 100 - ydLine - ydsGained
 
     If d100% <= 50 Then
-        pbpString$ = gameTeams$(D) + " RECOVERS AT THE"
+        pbpString$ = gameTeams$(D) + " PICKS IT UP"
     Else
-        pbpString$ = gameMascots$(D) + " RECOVER AT THE"
+        pbpString$ = gameMascots$(D) + " RECOVER IT"
     End If
 
-    pbpString$ = pbpString$ + YardLineStr$(ydLine) + " YARD LINE"
+    pbpString$ = pbpString$ + " " + SpotPhraseStr$(ydLineTeam, 1)
     Call PBP
 
     ' ** Penalty consideration **
@@ -10937,7 +10925,7 @@ Sub YARDLINE ()
 End Sub
 
 '----------------------------------------
-'      GetOffHoldingPenYds Function
+'      GetOffHoldingPenYds% Function
 '----------------------------------------
 'This function returns the number of yards
 'a holding penalty is worth. Several diff.
@@ -10945,17 +10933,17 @@ End Sub
 'apply regardless of the context of the call.
 'DEFAULTS to using negative (-) values since
 'the majority of calls are against the OFF.
-Function GetOffHoldingPenYds
+Function GetOffHoldingPenYds%
 
     'WFL Rules
     If ruleOptType = 4 Then
-        GetOffHoldingPenYds = -10
+        GetOffHoldingPenYds% = -10
     Else
         'Pro Rules before 1974 | College Rules before 1981
         If (ruleOptType > 0 And ruleOptPro <= 1) Or (ruleOptType = 0 And ruleOptColl <= 1) Then
-            GetOffHoldingPenYds = -15
+            GetOffHoldingPenYds% = -15
         Else
-            GetOffHoldingPenYds = -10
+            GetOffHoldingPenYds% = -10
         End If
 
     End If
@@ -14439,9 +14427,7 @@ Sub Turnover_PAT
     Call YARDLINE
 
     'Return blocked PAT
-    '-- RESTORE ME --
-    'If d100% <= 18 Then
-    If d100% <= 99 Then
+    If d100% <= 18 Then
         'Automatic TD
         ydsGained = 110
     Else
@@ -14461,9 +14447,9 @@ Sub Turnover_PAT
 
         returnYds = Int(100 - ydLine)
         If returnYds > 0 Then
-            pbpString$ = "RETURNED FOR " + Str$(returnYds) + " YARDS"
+            pbpString$ = "RETURNED FOR " + YardsGainedStr$(returnYds) + " YARDS"
         Else
-            pbpString$ = "HE GETS NO RETURN ON THE BLOCK"
+            pbpString$ = "HE QUICKLY FALLS ON IT TO PROTECT IT."
         End If
 
         Call PBP
@@ -14479,7 +14465,7 @@ Sub Turnover_PAT
 
     Else
 
-        pbpString$ = "RETURNED FOR" + YardsGainedStr$(ydsGained) + " YARDS"
+        pbpString$ = "RETURNED FOR " + YardsGainedStr$(ydsGained) + " YARDS"
         Call PBP
 
     End If
@@ -17256,12 +17242,12 @@ Sub ReceiverLossPBP (yardString$)
             pbpString$ = pbpString$ + " WITH A " + yardString$ + " YARD LOSS."
 
         Case 61 To 80
-            pbpString$ = "THAT'S A " + yardString$ + " YARD LOSS FOR"
+            pbpString$ = "THAT'S A " + yardString$ + " YARD LOSS FOR "
 
             If d100% <= 50 Then
                 pbpString$ = pbpString$ + gameTeams$(P1)
             Else
-                pbpString$ = pbpString$ + " THE " + gameMascots$(P1)
+                pbpString$ = pbpString$ + "THE " + gameMascots$(P1)
             End If
 
         Case 81 To 100
@@ -17515,7 +17501,7 @@ Sub PenaltyOnKickoff (catchYdLine!, returnYdLine!, foulYdLine, autoFD, koOffside
             'Return team
             '-- Enforced from spot of flag?
             koPenaltyString$ = koPenaltyString$ + "HOLDING - " + gameTeams$(P1)
-            penaltyYds! = GetOffHoldingPenYds
+            penaltyYds! = GetOffHoldingPenYds%
             isRetBase = 1
 
             If ruleOptType = 0 Then
@@ -17697,7 +17683,7 @@ Sub PenaltyOnPuntReturn (catchYdLine!, foulYdLine, autoFD)
         Case 1 To 41
             'Holding - Return team
             pbpString$ = pbpString$ + gameTeams$(P1) + " - HOLDING ON THE RETURN"
-            penaltyYds! = GetOffHoldingPenYds
+            penaltyYds! = GetOffHoldingPenYds%
 
             isRetBase = 1
             kickEnforceYdLine! = foulYdLine
@@ -19165,7 +19151,8 @@ Sub PuntNotReturned (fairCatchPossible, puntType, isPenalty)
 
     Call CHANGEPOSS
 
-    If d100% > 1 Then
+    If d100% > 1 Or fairCatchPossible = 0 Then
+        'Can't have penalty on a fair catch
 
         If isTouchback = 1 Then
             'Punt ended up in end zone
@@ -20309,7 +20296,6 @@ Sub SCOREUPD ()
 
     'Score Player
     If playContext = 5 Or playContext = 12 Then
-        Print #11, "DEBUG: TURNOVER; defPlayer = "; defPlayer
         scoringPlays(nbrScores, 2) = defPlayer
     Else
         scoringPlays(nbrScores, 2) = I1
@@ -23231,9 +23217,6 @@ Sub BOX2FILE (printChoice, boxName$, hasSpecial)
                     Print #1, "FAKE PUNT", scoringPlays(I, 2)
 
                 Case 12
-                    Print #11, "DEBUG: I = "; I
-                    Print #11, "DEBUG: scoringPlays (I,1) = "; Str$(scoringPlays(I, 1))
-                    Print #11, "DEBUG: scoringPlays (I,2) = "; Str$(scoringPlays(I, 2))
                     Print #1, "2-PT DEFENSE RETURN BY "; defSackNames$(scoringPlays(I, 1), scoringPlays(I, 2))
                     'defInts$(scoringPlays(I, 1), scoringPlays(I, 2))
                     tryPAT = 0
@@ -23762,9 +23745,6 @@ Sub ScoreSummary
                     Print "FAKE PUNT ", scoringPlays(I, 2)
 
                 Case 12
-                    Print #11, "DEBUG: I = "; I
-                    Print #11, "DEBUG: scoringPlays (I,1) = "; Str$(scoringPlays(I, 1))
-                    Print #11, "DEBUG: scoringPlays (I,2) = "; Str$(scoringPlays(I, 2))
                     Print "2-PT DEFENSE RETURN BY "; defSackNames$(scoringPlays(I, 1), scoringPlays(I, 2))
                     'defInts$(scoringPlays(I, 1), scoringPlays(I, 2))
                     tryPAT = 0
@@ -25292,8 +25272,8 @@ End Sub
 'should be started.
 Sub EndOfGame
 
-    Call POSTGAME
     Close #11
+    Call POSTGAME
 
     Cls
 

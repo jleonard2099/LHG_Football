@@ -409,7 +409,7 @@ Dim Shared checkFumbRev, chosenPlay
 Dim Shared conv2PtPending, convChoice, convGood
 Dim Shared convIntPending, convPenGoalCap
 Dim Shared coverage, compTeam, catchYds, currDown
-'Dim Shared defPlayer, enforceOnKO
+Dim Shared defPlayer, enforceOnKO
 Dim Shared D, deferCompile, dLine
 Dim Shared endAllGames, endYds, endZone, expCompPct
 Dim Shared fgAttLine, fgSuccessChance, ffPctSuccess
@@ -424,8 +424,9 @@ Dim Shared intPrevLongYds, intRetTDCredited
 Dim Shared I1, I3, I5, I6, I7, I8
 Dim Shared intDefPlayer, intFoulPending, intOnPlay, intQBCredited
 Dim Shared isOT, isRetBase, isSack
-Dim Shared kickDist, kickRetIdx, kneelPlay
-Dim Shared kickingTeam, receivingTeam
+Dim Shared kickDist, kickPending, kickRetIdx
+Dim Shared kneelPlay
+Dim Shared kickingTeam
 Dim Shared kickPendingAutoFirst, kickPendingFoulLine
 Dim Shared kickPendingIsOffsides, kickPendingIsRetBase
 Dim Shared kickPendingType
@@ -438,7 +439,8 @@ Dim Shared playCall, playContext
 Dim Shared playResultSafety, playResultTD
 Dim Shared playSegment, periodNbr, puntRetIdx
 Dim Shared overtimeOpt, overuseAdj, nbrScores
-Dim Shared quarter, qback, qbTakeKnee, reuseConvChoice
+Dim Shared quarter, qback, qbTakeKnee
+Dim Shared receivingTeam, reuseConvChoice
 Dim Shared ruleOptColl, ruleOptPro, ruleOptType
 Dim Shared rushBase, rushEra
 Dim Shared scoreX0, scorePenaltyType, snapD, snapP1
@@ -470,7 +472,7 @@ Dim Shared pbpDelay!, penaltyYds!, playTimeCharged!
 Dim Shared resultLine!, snapYdsToFirst!, timeElapsed!
 
 Dim Shared ydsToFirst As Single
-'Dim Shared ydsGained As Single, ydLine As Single, ydLineTeam As Single, ydsToScore As Single
+Dim Shared ydsGained As Single, ydLine As Single, ydLineTeam As Single, ydsToScore As Single
 
 Dim Shared pbpText$(1 To MAX_PBP_LINES)
 
@@ -480,6 +482,7 @@ Dim Shared brkawayYds(1 To 38, 1 To 4), climate(6)
 Dim Shared avgTmYdsPerPlay!(1)
 Dim Shared gameFGA!(1, 1, 0 To 4), gameFGM!(1, 1, 0 To 4)
 Dim Shared gameTeamStat!(0 To 38), gameOppStat!(0 To 38), gamePlayerStat!(0 To 13, 0 To 17)
+Dim Shared puntSaveTeam!(7), puntSaveRet!(2, 2), puntSaveLong!(2)
 Dim Shared recLongRec!(1, 20), recLongFG!(1, 1), recLongInt!(1, 0 To 9), recLongKR!(1, 0 To 2), recLongPass!(1, 0 To 3), recLongRush!(1, 0 To 9)
 Dim Shared recLongPR!(0 To 1, 0 To 2)
 
@@ -507,7 +510,7 @@ Dim Shared rbRushContrib(1, 9), rbRushAvg(1, 9), rbNumRec(1, 9), rbYdsPerC(1, 9)
 Dim Shared rushModifier(1, 38)
 Dim Shared sackStatsOpp(1, 14, 1)
 Dim Shared score(0 To 1, 0 To 20), scoreQuarters(50), scoreTimes(50)
-'Dim Shared scoringPlays(50, 6)
+Dim Shared scoringPlays(50, 6)
 
 'scoringPlays(__, X)
 'X = 0: Score Type
@@ -551,7 +554,7 @@ Dim Shared direction$(0 To 1), diskIDs$(0 To 1), downDesc$(0 To 4)
 Dim Shared gameMascots$(1), gameTeams$(0 To 1), gadget$(3)
 Dim Shared kicker$(1, 1), kickRet$(1, 2)
 Dim Shared passCov$(0 To 11), playDesc$(30), playSelect$(9)
-Dim Shared pret$(1, 2), punter$(1, 2), qbacks$(1, 3)
+Dim Shared pret$(1, 2), punter$(1, 2), puntSaveLongTD$(2), qbacks$(1, 3)
 Dim Shared rbacks$(1, 10)
 Dim Shared SX$(1 To 33, 0 To 1)
 Dim Shared tickerPeriod$(14), wdRec$(1, 5)
