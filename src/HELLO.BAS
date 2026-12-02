@@ -1085,21 +1085,21 @@ Sub FOOTBALL ()
 
     _Title "3-in-1 Football v" + GAME_VERSION$ + " - GAME TIME!"
 
-    Dim afterConv, applyOnKO, autoAccept, convState
-    Dim deadBall
-    Dim distToGoal, displayGain, displayLoss
-    Dim fgGood, flagOnPlay
-    Dim isFCPuntInt, isIllBlock, isOffHold, isOffsides
-    Dim perFoulCall, pkPenalty, playResolved
-    Dim rbStatus, roundedTeamYd, skipRunoff
+    Dim afterConv, applyOnKO
+    Dim fgGood
+    Dim isFCPuntInt, isIllBlock, isOffHold
+    Dim perFoulCall, playResolved
+    Dim rbStatus, skipRunoff
     Dim ydsAttempted, ydsForConv
     Dim warningTime
 
-    Dim playYdLine!, qbRushAvg!
+    Dim qbRushAvg!
 
     Shared pendingPenString$, scheduleFile$
 
-    Shared evalDown
+    Shared autoAccept
+    Shared deadBall, defPenThisPlay
+    Shared evalDown, flagOnPlay
     Shared freePlayYdsGained, koPenalty
     Shared pendingFlag, prPenalty
     Shared spotFoul, spotFromGain
@@ -2321,6 +2321,11 @@ Sub FOOTBALL ()
     End Select
 
     If d100% <= offRecovChance Then
+
+
+        Print #11, "650 KEEP: pendingFlag="; pendingFlag; " kickPendingType="; kickPendingType; " flagOnPlay="; flagOnPlay
+
+
         'The team that had the ball, keeps it
         If playContext = 14 Then
             pbpString$ = YardageResultStr$("HE", "JUST A LITTLE FROM FALLING ON IT", "FALLS ON IT NEAR")
@@ -2366,11 +2371,15 @@ Sub FOOTBALL ()
             'enforce from where play ended
             isRetBase = 1
             scorePenaltyType = 0
-
             playResultTD = 0
             playResultSafety = 0
 
-            kickEnforceYdLine! = ydLine
+            'Kicking-team foul: enforce from where the play ended.
+            'A return-team foul restores the spot (foul / end of the return)
+            'kickEnforceYdLine! = ydLine
+            If penaltyYds! > 0 Then
+                kickEnforceYdLine! = ydLine
+            End If
 
             If kickPendingType = 2 Then
                 prPenalty = 1
@@ -2613,6 +2622,21 @@ Sub FOOTBALL ()
 
     700 '
     'Pre-snap condition resets
+
+
+    'TEMP: force a leading team to 4th down with 20 seconds left, defense out of timeouts (one time only)
+    If dbgKneel4 = 1 And quarter = 4 And gameClock! <= 60 And score(P1, 0) > score(D, 0) Then
+        Print #11, "DBG KNEEL4 FIRED: 4th and 2 at the opp 10, clock 20, lead"; score(P1, 0) - score(D, 0)
+        currDown = 4
+        gameClock! = 20
+        timeouts(D) = 0
+        dbgKneel4 = 0
+        ydLine = 90
+        ydsToFirst = 2
+    End If
+    Print #11, "AT 700: down"; currDown; " clock"; gameClock!; " kneelCalled="; kneelCalled; " qbTakeKnee="; qbTakeKnee
+
+
     Call ResetPlayState
     afterConv = 0
     deadBall = 0
@@ -3138,30 +3162,31 @@ Sub FOOTBALL ()
         Call COMPCHEAT(defenseEra)
     End If
 
-    If qbTakeKnee = 1 Then
-        qbTakeKnee = 0
-        GoTo 3403
-    End If
-
-    ' *** PRE-SNAP EVALUATION ***
-
     'If d100% < 25 Then
     If d100% < 101 Then
         Call DownDescription
         Call BallPosition
     End If
 
+
+    'Process results for a victory formation before
+    'the pre-snap eval. (to avoid penalties and such.)
+    If kneelCalled = 1 Then
+        GoTo 3403
+    End If
+
+    ' *** PRE-SNAP EVALUATION ***
+
     'Store team poss., down #, and yds to first before a play starts
     'This lets us reference later when evaluating penalties and possession
     evalDown = currDown
     evalYdsToFirst! = ydsToFirst
     evalYdLine! = ydLine
-    pendingFlag = 0
     playYdLine! = 0
     prevPlayPenaltyAcc = 0
+    snapYdsToFirst! = ydsToFirst
     snapP1 = P1
     snapD = 1 - snapP1
-    snapYdsToFirst! = ydsToFirst
 
     If playCall <> 19 And playCall <> 20 Then
 
@@ -3343,16 +3368,28 @@ Sub FOOTBALL ()
             'Take Knee
             If playCall = 9 Then
 
+                'Don't carry over any flags that may have been rolled
+                pendingFlag = 0
+                flagOnPlay = 0
+                playResolved = 0
+                playSegment = 0
+
+                'The current play is a kneel
+                kneelPlay = 1
+                'The next play won't be a kneel
+                kneelCalled = 0
+
                 ydsGained = -1.0
                 playYdLine! = ydsGained + ydLine
 
-                pbpString$ = qbacks$(P1, qbNumber(P1)) + " TAKES THE SNAP AND KNEELS DOWN"
+                If currDown = 4 Then
+                    pbpString$ = qbacks$(P1, qbNumber(P1)) + " TAKES THE SNAP AND RUNS OUT THE CLOCK"
+                Else
+                    pbpString$ = qbacks$(P1, qbNumber(P1)) + " TAKES THE SNAP AND KNEELS DOWN"
+                End If
 
                 startYds = 100 - ydLine
                 endYds = 100 - playYdLine!
-
-                qbTakeKnee = 0
-                playSegment = 0
 
                 'Impossible to fumble on a kneel
                 fumbPlayType = -1
@@ -4813,6 +4850,8 @@ Sub FOOTBALL ()
                                 ydLine = 100
                             End If
 
+                            kickPrevLongYds = gameLongPRYds(P1, puntRetIdx)
+
                             'Check for longest return
                             If ydsGained > gameLongPRYds(P1, puntRetIdx) Then
                                 gameLongPRTD$(P1, puntRetIdx) = ""
@@ -4888,7 +4927,7 @@ Sub FOOTBALL ()
 
                                 gameStatsPlayer(P1, puntRetIdx + 3, 16) = gameStatsPlayer(P1, puntRetIdx + 3, 16) + 1
 
-                                pbpStr = Int(Rnd(1) * 3) + 1
+                                pbpStr = Int(Rnd(1) * 4) + 1
 
                                 Select Case pbpStr
 
@@ -5196,6 +5235,7 @@ Sub FOOTBALL ()
 
                             'Update possession for DEF (interception)
                             If isOT = 1 And overtimeOpt >= 6 Then
+                                otPossBeforeInt = nbrPossOT(D)
                                 nbrPossOT(D) = 1
                             End If
 
@@ -5364,8 +5404,6 @@ Sub FOOTBALL ()
                         GoTo 650
 
                     Else
-
-                        pkPenalty = 0
 
                         'Increase FGA
                         gameStatsPlayer(P1, 4 + activeKicker(P1) * 4, 17) = gameStatsPlayer(P1, 4 + activeKicker(P1) * 4, 17) + 1
@@ -6152,6 +6190,7 @@ Sub FOOTBALL ()
     End If
 
     playResultTD = 1
+    convPenTotal! = 0
 
     If pendingFlag = 1 Then
         'Resolve flag before recording TD
@@ -6311,7 +6350,16 @@ Sub FOOTBALL ()
         If applyOnConv = 1 Then
             'We don't want to keep applying penalty yardage in future plays!
             applyOnConv = 0
+            convBase! = ydLine
+            'Track yardline for earlier penalties on this conversion
+            ydLine = ydLine + CappedPenYds!(convPenTotal!, ydLine, 0)
+            'Track yardline for latest conversison
             ydLine = ydLine + CappedPenYds(convPenYds!, ydLine, convPenGoalCap)
+            If ydLine > 99 Then ydLine = 99
+
+            Print #11, "REBUILD: base="; convBase!; " total in="; convPenTotal!; " this foul="; convPenYds!; " cap="; convPenGoalCap; " -> ydLine="; ydLine
+
+            convPenTotal! = ydLine - convBase!
             convPenYds! = 0
             convPenGoalCap = 0
         End If
@@ -6393,7 +6441,16 @@ Sub FOOTBALL ()
         If applyOnConv = 1 Then
             'We don't want to keep applying penalty yardage in future plays!
             applyOnConv = 0
+            convBase! = ydLine
+            'Track yardline for earlier penalties on this conversion
+            ydLine = ydLine + CappedPenYds!(convPenTotal!, ydLine, 0)
+            'Track yardline for latest conversison
             ydLine = ydLine + CappedPenYds(convPenYds!, ydLine, convPenGoalCap)
+            If ydLine > 99 Then ydLine = 99
+
+            Print #11, "REBUILD: base="; convBase!; " total in="; convPenTotal!; " this foul="; convPenYds!; " cap="; convPenGoalCap; " -> ydLine="; ydLine
+
+            convPenTotal! = ydLine - convBase!
             convPenYds! = 0
             convPenGoalCap = 0
         End If
@@ -6414,6 +6471,9 @@ Sub FOOTBALL ()
 
         pbpString$ = kicker$(P1, activeKicker(P1)) + " IS ON TO TRY THE EXTRA POINT"
         Call PBP
+
+        patGood = 0
+        convState = 0
 
         Call PreSnapCheck
         If flagOnPlay = 1 And pendingFlag = 0 Then
@@ -6692,7 +6752,7 @@ Sub FOOTBALL ()
     ' *** PERSONAL FOULS ***
     perFoulCall = 0
 
-    If perFoulRoll <= perFoulChance + teamRat_GAME(D, 0) Then
+    If perFoulRoll <= perFoulChance + teamRat_GAME(D, 0) And kneelPlay = 0 Then
 
         perFoulCall = 1
         flagOnPlay = 1
@@ -6719,10 +6779,6 @@ Sub FOOTBALL ()
         'If ballFumbled = 1 Then
         '    ydLine = ydLine - ydsGained
         'End If
-
-
-        penaltyRoll = 15
-
 
         'MOST of the penalties below are being assumed to have occurred
         'near scrimmage, as that is the most common result
@@ -6757,9 +6813,24 @@ Sub FOOTBALL ()
                 penaltyYds! = -15
 
             Case 10 To 16
-                'Unnecessary Roughness can sometimes be a spot / deadball foul,
-                'but we're treating it as only a live-ball foul
-                pbpString$ = pbpString$ + "OFF - UNNECESSARY ROUGHNESS"
+                If d100% <= 50 Then
+                    'After the play (dead-ball foul): enforced from where the play ended,
+                    'and the play and the down count (NFL 14-4-9; NCAA the same)
+                    postPlayFoul = 1
+                    spotFromGain = 1
+                    pbpString$ = pbpString$ + "OFF - UNNECESSARY ROUGHNESS AFTER THE PLAY"
+                Else
+                    'During the play (live-ball foul), the down is replayed:
+                    '  NFL: pass play from the dead-ball spot (14-4-5 Exc. e); run from the end of the run
+                    '       if it ends beyond the line (14-3-6), otherwise the previous spot
+                    '  NCAA: run that ends beyond the line from the end of the run; pass play or
+                    '       run behind the line from the previous spot
+                    If ydsGained > 0 And (ruleOptType > 0 Or (playType = 1 And isSack = 0)) Then
+                        spotFromGain = 1
+                    End If
+                    pbpString$ = pbpString$ + "OFF - UNNECESSARY ROUGHNESS"
+                End If
+
                 penaltyYds! = -15
 
             Case 17 To 20
@@ -6921,13 +6992,14 @@ Sub FOOTBALL ()
     End If
 
     ' *** PENALTIES DURING PLAY ***
-    If flagOnPlay = 0 Then
+    If flagOnPlay = 0 And kneelPlay = 0 Then
         'No penalty so far?
         'Check for one
         penaltyRoll = Int(Rnd(1) * 1000) + 1
     Else
-        'Flag already on play
-        'Go straight to resolving
+        'Flag previously called on play,
+        'or no chance of a flag
+        'Go straight to resolving outcome
         penaltyRoll = 1000
     End If
 
@@ -7093,58 +7165,59 @@ Sub FOOTBALL ()
 
     ' *** HOLDING PENALTY ***
 
-    'Illegal Block --OR-- Offensive Holding
-    'Spot Foul: College (Run - Always; Pass - Before 1983) | Pro pre-1975
-    If (isIllBlock = 1) Or _
-        (isOffHold = 1 And _
-        (ruleOptType = 0 And (playType = 1 Or (playType = 2 And (ruleOptColl <= 1 Or (ruleOptColl = 2 And teamYears(impactTeam) < 1983))))) Or _
-        (ruleOptType > 0 And (ruleOptPro <= 1 Or (ruleOptPro = 2 And teamYears(impactTeam) = 1974))))  Then
-        
-        penaltyString$ = pbpString$
+    'Illegal block / offensive holding: is it enforced from the spot of the foul?
+    If isOffHold = 1 Or isIllBlock = 1 Then
 
-        'Spot penalty - randomly determine the "infraction point" for enforcing the penalty
-        pbpString$ = "A FLAG WAS THROWN "
+        If EnforceFromFoulSpot%(isOffHold, isIllBlock, (playType = 2 Or isSack = 1)) = 1 Then
 
-        If playType = 1 And isSack = 0 Then
-            'Run Play - past scrimmage
+            penaltyString$ = pbpString$
 
-            infracOffset! = Int(Rnd(1) * 5) + 1
+            'Spot penalty - randomly determine the "infraction point" for enforcing the penalty
+            pbpString$ = "A FLAG WAS THROWN "
 
-            'Enforce no farther downfield than the basic spot:
-            'the end of the run, or the line of scrimmage if the run gained nothing
-            If ydsGained <= 0 Then
-                infracOffset! = 0
-            Else
-                If infracOffset! > ydsGained Then
-                    infracOffset! = ydsGained
+            If playType = 1 And isSack = 0 Then
+                'Run Play - past scrimmage
+
+                infracOffset! = Int(Rnd(1) * 5) + 1
+
+                'Enforce no farther downfield than the basic spot:
+                'the end of the run, or the line of scrimmage if the run gained nothing
+                If ydsGained <= 0 Then
+                    infracOffset! = 0
+                Else
+                    If infracOffset! > ydsGained Then
+                        infracOffset! = ydsGained
+                    End If
                 End If
+
+                ydLine = ydLine + infracOffset!
+
+                If infracOffset! < 1 Then
+                    pbpString$ = pbpString$ + "NEAR SCRIMMAGE."
+                Else
+                    pbpString$ = pbpString$ + "IN THE SECONDARY."
+                End If
+
+                Call PBP
             End If
 
-            ydLine = ydLine + infracOffset!
-
-            If infracOffset! < 1 Then
-                pbpString$ = pbpString$ + "NEAR SCRIMMAGE."
-            Else
-                pbpString$ = pbpString$ + "IN THE SECONDARY."
+            If playType = 2 Or isSack = 1 Then
+                'Pass Play - behind scrimmage
+                infracPoint = Int(Rnd(1) * 8) + 1
+                ydLine = ydLine - infracPoint
+                pbpString$ = pbpString$ + "IN THE BACKFIELD."
+                infracOffset! = -infracPoint
+                Call PBP
             End If
 
+            pbpString$ = "LOOKS LIKE THE REFS ARE SPOTTING IT AT AT THE" + YardLineStr$(ydLine)
             Call PBP
+
+            'Restore original penalty description
+            pbpString$ = penaltyString$
+
         End If
 
-        If playType = 2 Or isSack = 1 Then
-            'Pass Play - behind scrimmage
-            infracPoint = Int(Rnd(1) * 8) + 1
-            ydLine = ydLine - infracPoint
-            pbpString$ = pbpString$ + "IN THE BACKFIELD."
-            infracOffset! = -infracPoint
-            Call PBP
-        End If
-
-        pbpString$ = "LOOKS LIKE THE REFS ARE SPOTTING IT AT AT THE" + YardLineStr$(ydLine)
-        Call PBP
-
-        'Restore original penalty description
-        pbpString$ = penaltyString$
 
     End If
 
@@ -7497,7 +7570,7 @@ Sub FOOTBALL ()
 
                 'Possession count for overtime
                 If isOT = 1 And overtimeOpt >= 6 Then
-                    nbrPossOT(D) = otPossBeforeSwap
+                    nbrPossOT(D) = otPossBeforeInt
                 End If
 
                 'Undo stats for interception
@@ -7537,12 +7610,22 @@ Sub FOOTBALL ()
             End If
 
             'Rewind ydLine / ydsToFirst for evaluation
-            If spotFromGain = 0 And spotFoul = 0 Then
-                ydLine = ydLine - ydsGained
-                ydsToFirst = ydsToFirst + ydsGained
+            If postPlayFoul = 1 Then
+                'Foul after the play: the play and the down count, and the ball stays where the play ended
+            Else
+                'Rewind ydLine / ydsToFirst for evaluation
+                If spotFromGain = 0 And spotFoul = 0 Then
+                    ydLine = ydLine - ydsGained
+                    ydsToFirst = snapYdsToFirst!
+                ElseIf spotFromGain = 1 And penaltyYds! < 0 Then
+                    'Offensive foul enforced from the end of the play: the down is replayed,
+                    'and the line to gain is still the original one
+                    ydsToFirst = snapYdsToFirst! - ydsGained
+                End If
+
+                currDown = evalDown
             End If
 
-            currDown = evalDown
             playResolved = 0
 
         End If
@@ -7611,6 +7694,44 @@ Sub FOOTBALL ()
             penaltyYds! = -penaltyYds!
         End If
 
+        'Return-team foul enforced behind the end of the return:
+        'the returner is only credited up to the enforcement spot
+        If (koPenalty = 1 Or prPenalty = 1) And isRetBase = 1 And penaltyYds! < 0 And P1 = receivingTeam Then
+
+            'Spot the ball where the return ended (with a fumble, this holds the spot befor)
+            retEnd! = ydLine
+
+            If ballFumbled > 0 Then
+                retEnd! = kickPendingRetEndYL!
+            End If
+
+            trimYds! = retEnd! - kickEnforceYdLine!
+            Print #11, "TRIM: retEnd="; retEnd!; " enforce="; kickEnforceYdLine!; " trim="; trimYds!
+
+            If trimYds! > 0 Then
+                If koPenalty = 1 Then
+                    gameStatsPlayer(receivingTeam, kickRetIdx, 15) = gameStatsPlayer(receivingTeam, kickRetIdx, 15) - trimYds!
+                    If gameLongKRYds(receivingTeam, kickRetIdx) > kickPrevLongYds Then
+                        'This return set the longest: restore it
+                        gameLongKRYds(receivingTeam, kickRetIdx) = gameLongKRYds(receivingTeam, kickRetIdx) - trimYds!
+                        If gameLongKRYds(receivingTeam, kickRetIdx) < kickPrevLongYds Then
+                            gameLongKRYds(receivingTeam, kickRetIdx) = kickPrevLongYds
+                        End If
+                    End If
+                Else
+                    gameStatsPlayer(receivingTeam, puntRetIdx + 3, 15) = gameStatsPlayer(receivingTeam, puntRetIdx + 3, 15) - trimYds!
+                    If gameLongPRYds(receivingTeam, puntRetIdx) > kickPrevLongYds Then
+                        gameLongPRYds(receivingTeam, puntRetIdx) = gameLongPRYds(receivingTeam, puntRetIdx) - trimYds!
+                        If gameLongPRYds(receivingTeam, puntRetIdx) < kickPrevLongYds Then
+                            gameLongPRYds(receivingTeam, puntRetIdx) = kickPrevLongYds
+                        End If
+                    End If
+                End If
+            End If
+
+        End If
+
+        ' *** RESOLVE PENALTY DECISION **
         If penaltyYds! > 0 Then
 
             defPenThisPlay = 1
@@ -7630,6 +7751,8 @@ Sub FOOTBALL ()
 
             'Half / OT can't end on defensive penalty
             If (quarter = 2 Or quarter >= 4) And gameClock! <= 0 Then
+                Print #11, "CLOCK SET TO 1 (penalty charge): Q"; quarter; " clock"; gameClock! '<<< NEW
+                timePoss(P1) = timePoss(P1) - (1 - gameClock!)
                 gameClock! = 1
             End If
 
@@ -7711,6 +7834,12 @@ Sub FOOTBALL ()
             Print #11, "DEBUG: Penalty Charge - Assessment   : ydLine="; ydLine; " ydsGained="; ydsGained; " penaltyYds="; penaltyYds!; " spotFromGain="; spotFromGain; " playSegment="; playSegment; " kickEnforce="; kickEnforceYdLine!; " foulLine="; foulLine
             Call PenaltyCharge(P1, penaltyYds!)
             Print #11, "DEBUG: Penalty Charge - Result       : ydLine="; ydLine
+
+            'NFL: a dead-ball foul by the offense after a first down,
+            'results in 1st and 10 after enforcement (14-4-9 Item 1)
+            If postPlayFoul = 1 And ruleOptType > 0 And currDown = 1 Then
+                ydsToFirst = 10
+            End If
 
             'Goal to go after a kickoff penalty (possible after a fumble return)
             If koPenalty = 1 And ydLine >= (90 - YDS_TOLERANCE!) Then
@@ -8536,7 +8665,7 @@ Sub FOOTBALL ()
 
     'Update possession for DEF (interception)
     If isOT = 1 And overtimeOpt >= 6 Then
-        otPossBeforeSwap = nbrPossOT(D)
+        otPossBeforeInt = nbrPossOT(D)
         nbrPossOT(D) = 1
     End If
 
@@ -8615,7 +8744,7 @@ Sub FOOTBALL ()
         End If
 
         'Inside the 2-minute warning
-        If gameClock! <= 120 And (quarter = 2 Or quarter >= 4) Then
+        If gameClock! <= TwoMinuteStart! And (quarter = 2 Or quarter >= 4) Then
 
             If playSegment <= 4 Then
 
@@ -8752,7 +8881,9 @@ Sub FOOTBALL ()
 
             'A half can't end on a DEF penalty
             If defPenThisPlay = 1 And (quarter = 2 Or quarter >= 4) And gameClock! < 1 Then
-                'If penaltyYds! > 0 And (quarter = 2 Or quarter >= 4) And gameClock! < 1 Then
+
+                Print #11, "CLOCK SET TO 1 (runoff floor): Q"; quarter; " clock"; gameClock!; " defPenThisPlay="; defPenThisPlay '<<< NEW
+
                 'Refund the extra time of possession
                 timePoss(P1) = timePoss(P1) - (1 - gameClock!)
                 'Leave time on the clock for last play
@@ -8907,6 +9038,7 @@ Sub FOOTBALL ()
 
     'Update possession for DEF (interception)
     If isOT = 1 And overtimeOpt >= 6 Then
+        otPossBeforeInt = nbrPossOT(D)
         nbrPossOT(D) = 1
     End If
 
@@ -9338,7 +9470,7 @@ Sub InitVar ()
     playerOpt = 0
     prPenalty = 0
     puntRetIdx = 0
-    qbTakeKnee = 0
+    kneelCalled = 0
     qback = 0
     quarter = 0
     ruleOptColl = 0
@@ -10085,65 +10217,6 @@ Sub PrintTickerLine (gameIdx, timeInterval)
     End If
 
 End Sub
-
-
-'----------------------------------------
-'         TeamDirection Function
-'----------------------------------------
-'This function determiens which physical
-'direction (1=right, 0=left) the given team
-'(1=home, 0=visiting) is attacking for
-'this quarter.
-Function TeamDirection (team, quarter)
-    homeDir = quarter Mod 2
-
-    If team = 1 Then
-        TeamDirection = homeDir
-    Else
-        TeamDirection = 1 - homeDir
-    End If
-
-End Function
-
-
-'----------------------------------------
-'        WindFavoredTeam Function
-'----------------------------------------
-'This function determines which team
-'(1=home, 0=visiting) currently has wind,
-'given a fixed screen dir. and quarter.
-Function WindFavoredTeam (windScreenDir, quarter)
-
-    homeDir = quarter Mod 2
-
-    If windScreenDir = homeDir Then
-        WindFavoredTeam = 1
-    Else
-        WindFavoredTeam = 0
-    End If
-
-End Function
-
-
-'----------------------------------------
-'          TickerTime Function
-'----------------------------------------
-'This subroutine determines which of the
-'pre-determined time intervals the ticker
-'display should be using.
-Function TickerTime% (timeInterval, X)
-
-    Shared tickerStart
-
-    tickerIdx = timeInterval + (tickerStart - ST%(X)) * 3
-
-    If tickerIdx < 0 Then tickerIdx = 0
-    If tickerIdx > 14 Then tickerIdx = 14
-    If gameOver = 1 Then tickerIdx = 14
-
-    TickerTime% = tickerIdx
-
-End Function
 
 
 '----------------------------------------
@@ -15116,30 +15189,36 @@ Sub ComputerOffense ()
     '--------------------
 
     'Offense leading, Defense no timeouts,
-    'Under 2 minutes; time to run the clock down
-    If quarter = 4 And timeouts(D) = 0 And score(P1, 0) > score(D, 0) And gameClock! <= 35 * (4 - currDown) Then
+    'the clock limits for each down are checked below (kneelClock!)
+    'If quarter = 4 And timeouts(D) = 0 And score(P1, 0) > score(D, 0) And gameClock! <= 35 * (4 - currDown) Then
+    If quarter = 4 And timeouts(D) = 0 And score(P1, 0) > score(D, 0) Then
 
         If currDown < 4 Then
             'Downs 1-3: each kneel burns full clock, but only if the
             'defense can't call a timeout
-            kneelClock! = 35 * (4 - currDown)
+            kneelClock! = 33 * (4 - currDown)
             If timeouts(D) = 0 Then
                 canKneel = 1
             Else
                 canKneel = 0
             End If
         Else
-            '4th down: kneel turns the ball over
-            'Before 1979 there is no kneel (run plays are used instead),
-            'so they can't run out the clock; only use 3 sec there.
+            '4th down: the ball is turned over and the clock stops on the change of possession,
+            'so only the play's own time runs
             If teamYears(P1) >= 1979 Then
-                'This will charge 28-32 secs of clock,
-                'and the segment 5 runoff adds 3-7 more
-                kneelClock! = 31
+                'The QB runs out the clock before going down: at least 8 secs of play time
+                kneelClock! = 8
             Else
+                'Before 1979 there is no kneel (run plays are used instead): 3-7 secs of play time
                 kneelClock! = 3
             End If
             canKneel = 1
+        End If
+
+        'Don't kneel just before the two-minute warning
+        'the clock would stop at 2:00 and the down would be wasted
+        If (quarter = 2 Or quarter >= 4) And warningTime = 0 And gameClock! > 120 Then
+            canKneel = 0
         End If
 
         If canKneel = 1 And gameClock! <= kneelClock! Then
@@ -15151,7 +15230,9 @@ Sub ComputerOffense ()
 
                 ' *** VICTORY FORMATION ***
                 playCall = 9
-                qbTakeKnee = 1
+                kneelCalled = 1
+
+                Print #11, "KNEEL DECIDED: down"; currDown; " clock"; gameClock!; " kneelClock"; kneelClock!
 
             Else
 
@@ -15181,7 +15262,7 @@ Sub ComputerOffense ()
 
     End If
 
-    If ((quarter = 2 And ydLine > 40) Or quarter >= 4) And gameClock! <= 120 Then
+    If ((quarter = 2 And ydLine > 40) Or quarter >= 4) And gameClock! <= TwoMinuteStart! Then
 
         ' *** TWO-MINUTE WARNING ***
         '---------------------------
@@ -15217,9 +15298,9 @@ Sub ComputerOffense ()
             playCall = 20
         End If
 
-        '4th Down, >= 3 Yds to go, In FG range, Modern Era (FGs uncommon before 1960)
+        '4th Down, >= 3 Yds to go, In FG range, Pro | NCAA After 1960 (FG's uncommon before 1960)
         If currDown = 4 And RoundHalfUp%(ydsToFirst) >= 3 And ydLine >= inFGRange And ydLine < 87 And _
-            (ruleOptType <> 0 Or (ruleOptType = 0 And teamYears(1) > 1960 And teamYears(0) > 1960)) Then
+           (ruleOptType <> 0 Or (ruleOptType = 0 And teamYears(1) > 1960 And teamYears(0) > 1960)) Then
             'Field Goal
             playCall = 20
         End If
@@ -15230,6 +15311,16 @@ Sub ComputerOffense ()
             'Punt
             playCall = 19
         End If
+
+        '4th Down, Leading late, 4th In FG range, Pro | NCAA After 1960 (FG's uncommon before 1960)
+        'It adds points, and the other team gets the ball after a kickoff instead of at the spot.
+        If currDown = 4 And quarter = 4 And scoreDiff > 0 And ydLine >= inFGRange And _
+           (ruleOptType <> 0 Or (ruleOptType = 0 And teamYears(1) > 1960 And teamYears(0) > 1960)) Then
+            'Field Goal
+            playCall = 20
+            GoTo 8800
+        End If
+
 
         'Leading inside the final 2 minutes of regulation:
         'Punt on 4th down unless the ball is too close for a normal punt
@@ -15257,6 +15348,8 @@ Sub ComputerOffense ()
             If currDown = 4 Then GoTo 8800
 
         End If
+
+
 
     Else
 
@@ -15378,7 +15471,7 @@ Sub ComputerOffense ()
 
             '4th Qtr | OT
             '---------------
-            'Modern Era (FGs uncommon before 1960)
+            'Pro | NCAA After 1960 (FG's uncommon before 1960)
             If (ruleOptType <> 0 Or (ruleOptType = 0 And teamYears(1) > 1960 And teamYears(0) > 1960)) Then
 
                 'In FG range, Score = 3 Pt. Margin,
@@ -15604,8 +15697,8 @@ Sub ComputerOffense ()
             'Punt
             playCall = 19
         Else
-            'In FG range, Modern Era (FGs uncommon before 1960)
-            If (ruleOptType <> 0 Or ruleOptType = 0 And teamYears(1) > 1960 And teamYears(0) > 1960) Then
+            'In FG range, Pro | NCAA After 1960 (FG's uncommon before 1960)
+            If (ruleOptType <> 0 Or (ruleOptType = 0 And teamYears(1) > 1960 And teamYears(0) > 1960)) Then
                 'Field Goal
                 playCall = 20
             End If
@@ -15644,7 +15737,7 @@ Sub ComputerOffense ()
     End If
 
     '2nd Qtr Only
-    '4th Down, In FG range, Modern Era (FGs uncommon before 1960)
+    '4th Down, In FG range, Pro | NCAA After 1960 (FG's uncommon before 1960)
     If ydLine >= inFGRange And quarter = 2 And currDown = 4 And _
         (ruleOptType <> 0 Or (ruleOptType = 0 And teamYears(1) > 1960 And teamYears(0) > 1960)) Then
         'Field Goal
@@ -15678,9 +15771,9 @@ Sub ComputerOffense ()
         GoTo 8800
     End If
 
-    'In FG range, 4th Down, Modern Era (FGs uncommon before 1960)
+    'In FG range, 4th Down, Pro | NCAA After 1960 (FG's uncommon before 1960)
     If ydLine >= inFGRange And currDown = 4 And _ 
-        (ruleOptType <> 0 Or ruleOptType = 0 And teamYears(1) > 1960 And teamYears(0) > 1960) Then
+         (ruleOptType <> 0 Or (ruleOptType = 0 And teamYears(1) > 1960 And teamYears(0) > 1960)) Then
         'Field Goal
         playCall = 20
         GoTo 8800
@@ -17053,9 +17146,9 @@ End Sub
 'tracked. Call this AFTER a pass play
 'is selected, to evaluate and modify it.
 Sub AdjustPassPlayForSequencing ()
-    
+
     Dim adjustRoll As Integer
-    
+
     ' Force quick/safe passes
     Select Case playCall
 
@@ -17309,6 +17402,7 @@ Sub PuntStatsSave
     Next r
 
     otPossBeforeSwap = nbrPossOT(1 - snapP1) 'receiving team's overtime flag
+    puntSaveTimePoss! = timePoss(1 - snapP1)
 
 End Sub
 
@@ -17343,6 +17437,12 @@ Sub PuntStatsRestore
         nbrPossOT(1 - snapP1) = otPossBeforeSwap
     End If
 
+    'Time credited to the receiving team goes back to the punting team
+    '(the game clock is left alone, since that time really ran)
+    movedTime! = timePoss(1 - snapP1) - puntSaveTimePoss!
+    timePoss(1 - snapP1) = puntSaveTimePoss!
+    timePoss(snapP1) = timePoss(snapP1) + movedTime!
+
 End Sub
 
 
@@ -17354,8 +17454,8 @@ End Sub
 'has no leftover flags
 Sub ResetPlayState
 
-    Shared defPenThisPlay
-    Shared koPenalty, prPenalty
+    Shared defPenThisPlay, koPenalty
+    Shared pendingFlag, prPenalty
 
     ballFumbled = 0
     deferCompile = 0
@@ -17364,12 +17464,15 @@ Sub ResetPlayState
     isRetBase = 0
     isSack = 0
     kickPending = 0
+    kneelCalled = 0
     kneelPlay = 0
     koPenalty = 0
+    pendingFlag = 0
     pendingScore = 0
     playSegment = 0
     playResultSafety = 0
     playResultTD = 0
+    postPlayFoul = 0
     prPenalty = 0
     scorePenaltyType = 0
 
@@ -17404,11 +17507,10 @@ End Sub
 Sub TurnoverOnDowns
 
     If kneelPlay = 1 Then
-        kneelPlay = 0
-        'Kneel is an in-bounds tackle with the clock running:
-        'charge most of a full runoff here; the normal 3-7 sec
-        'segment-5 runoff at 3900 adds the rest
-        Call AddPossessionTime(P1, 28, 32)
+        '4th-down kneel: the QB drifts back to let the clock run before going down.
+        'This is time during the play; the clock then stops for the change of possession
+        '(the segment-5 runoff adds 3-7 more seconds of play time)
+        Call AddPossessionTime(P1, 5, 8)
     End If
 
     currDown = 1
@@ -17491,7 +17593,6 @@ Sub PenaltyOnKickoff (catchYdLine!, returnYdLine!, foulYdLine, autoFD, koOffside
 
         Case 56 To 57
             'Kicking team
-            '-- Should result in re-kick from new spot ???
             koPenaltyString$ = koPenaltyString$ + "PLAYER OUT-OF-BOUNDS - " + gameTeams$(D)
             penaltyYds! = 5
             isRetBase = 1
@@ -17499,20 +17600,15 @@ Sub PenaltyOnKickoff (catchYdLine!, returnYdLine!, foulYdLine, autoFD, koOffside
 
         Case 58 To 100
             'Return team
-            '-- Enforced from spot of flag?
             koPenaltyString$ = koPenaltyString$ + "HOLDING - " + gameTeams$(P1)
             penaltyYds! = GetOffHoldingPenYds%
             isRetBase = 1
 
-            If ruleOptType = 0 Then
-                'NCAA: Spot of the foul, unless
-                'the return ended behind it
-                kickEnforceYdLine! = foulYdLine
-                If ydLine < kickEnforceYdLine! Then
-                    kickEnforceYdLine! = returnYdLine!
-                End If
-            Else
-                'NFL: end of the return
+            'A foul after the returner has the ball is enforced like a running play:
+            'from the spot of the foul, unless the return ended behind it
+            kickEnforceYdLine! = foulYdLine
+
+            If returnYdLine! < kickEnforceYdLine! Then
                 kickEnforceYdLine! = returnYdLine!
             End If
 
@@ -17845,6 +17941,8 @@ End Sub
 '----------------------------------------
 Sub KickStateSave (kickType)
 
+    Shared pendingFlag
+
     kickPendingType = kickType
 
     kickPendingAutoFirst = autoFirst
@@ -17864,6 +17962,8 @@ End Sub
 '       KickStateRestore Subroutine
 '----------------------------------------
 Sub KickStateRestore ()
+
+    Shared pendingFlag
 
     autoFirst = kickPendingAutoFirst
     foulLine = kickPendingFoulLine
@@ -18260,23 +18360,31 @@ Sub PenaltyChoice (decision, autoFD, scoringPenalty)
 
             End If
 
-            'Decision overrides are only for computer choice
+            '*** DECISION OVERRIDES ***
+            '- for computer only
             If humanChose = 0 Then
 
-                'Possession changed before foul was decided (fumble recovery, pre-snap foul on INT)
+
+                'Foul after the play:
+                If postPlayFoul = 1 And penaltyYds! < 0 Then
+                    'Accepting only costs the offense; the play stands either way
+                    decision = 1
+                End If
+
+                'Possession changed before foul decided
+                '(fumble recovery, pre-snap foul on INT)
                 If P1 <> snapP1 And prPenalty = 0 And (ballFumbled > 0 Or intFoulPending = 1) Then
 
-                    'Penalty on Defense
                     If (ballFumbled = 2 Or intFoulPending = 1) And penaltyYds! < 0 Then
-                        'Offense accepts the turnover
+                        'Penalty on Defense - Accept the turnover
                         decision = 1
                     Else
-                        'Decline
+                        'Penalty on Offense - Decline
                         decision = 2
                     End If
                 End If
 
-                '2-point attempt intercepted with pre-snap foul:
+                '2-point attempt intercepted with pre-snap foul
                 'DEF foul - replay; OFF foul - failure stands
                 If convIntPending = 1 Or conv2PtPending = 1 Then
                     If conv2PtPending = 1 And convState = 1 Then
@@ -18287,8 +18395,7 @@ Sub PenaltyChoice (decision, autoFD, scoringPenalty)
                             decision = 1
                         End If
                     Else
-                        'Failed or intercepted:
-                        'DEF foul - replay; OFF foul - failure stands
+                        'Failed or intercepted
                         If penaltyYds! > 0 Then
                             decision = 1
                         Else
@@ -18297,7 +18404,7 @@ Sub PenaltyChoice (decision, autoFD, scoringPenalty)
                     End If
                 End If
 
-
+                'Pending foul on kick play
                 If kickPending = 1 Then
                     If penaltyYds! < 0 Then
                         'Receiving team fouled
@@ -18318,8 +18425,9 @@ Sub PenaltyChoice (decision, autoFD, scoringPenalty)
                     End If
                 End If
 
-                'Play would have been a safety: the team scoring it (D)
-                'DEF will want to keep the 2 points unless it committed the foul
+                'Play would have been a safety
+                'DEF scoring the safety will want to keep the result,
+                'unless they committed the foul
                 If playResultSafety = 1 Then
                     If penaltyYds! > 0 Then
                         decision = 1
@@ -18392,6 +18500,8 @@ End Sub
 '    and the play continues
 Sub PreSnapCheck
 
+    Shared autoAccept, deadBall, flagOnPlay
+    Shared pendingFlag
     Shared pendingPenYds!, pendingPenString$
 
     flagOnPlay = 0
@@ -18492,14 +18602,22 @@ Sub PenaltyPreSnap (throwFlag, liveBallFoul, autoAcc)
                 penaltyTeam = P1
                 liveBallFoul = 1
 
-            Case 34 + teamRat_GAME(P1, 0) To 35 + teamRat_GAME(D, 0)
+            Case 34 + teamRat_GAME(D, 0) To 37 + teamRat_GAME(D, 0)
                 pbpString$ = pbpString$ + "DEF - NEUTRAL ZONE INFRACTION"
-                penaltyYds! = 5
-                autoAcc = 1
-                penaltyTeam = D
 
-            Case 36 + teamRat_GAME(D, 0) To 37 + teamRat_GAME(D, 0)
-                pbpString$ = pbpString$ + "DEF - ENCROACHMENT"
+
+                If ruleOptType = 0 Then
+                    'College: the defense's dead-ball jump is still called offside
+                    pbpString$ = pbpString$ + "DEF - OFFSIDES"
+                Else
+                    If teamYears(impactTeam) >= 1994 And penaltyType <= 36 + teamRat_GAME(D, 0) Then
+                        'NFL from 1994: wording shift to ""neutral zone infraction"" (about 3 to 1 over encroachment)
+                        pbpString$ = pbpString$ + "DEF - NEUTRAL ZONE INFRACTION"
+                    Else
+                        pbpString$ = pbpString$ + "DEF - ENCROACHMENT"
+                    End If
+                End If
+
                 penaltyYds! = 5
                 autoAcc = 1
                 penaltyTeam = D
@@ -18509,12 +18627,9 @@ Sub PenaltyPreSnap (throwFlag, liveBallFoul, autoAcc)
                 penaltyYds! = 5
                 penaltyTeam = D
 
-                'On a DEF OFFSIDES penalty, offenses don't
-                'get a play off before the flag about 45%
-                'of the time, making them deadball scenarios
-                If d100% > 45 Then
-                    liveBallFoul = 1
-                End If
+                'Offside is called at the snap, so it's always a free play.
+                'Jumps whistled dead before the snap are neutral zone infractions or encroachment (cases above).
+                liveBallFoul = 1
 
         End Select
 
@@ -18553,6 +18668,8 @@ Sub FirstDownAfterPlay
 
     'Increase first downs
     gameStatsTeam(P1, 0) = gameStatsTeam(P1, 0) + 1
+
+    If gameClock! <= 0 Then Print #11, "CLOCK SET TO 1 (first down): Q"; quarter; " clock"; gameClock! '<<< NEW
 
     If gameClock! <= 0 Then gameClock! = 1
 
@@ -24848,7 +24965,7 @@ Sub pbplog (lineNumber)
 
     'Print #11, "Called from line "; lineNumber
     'Print #11, gameTeams$(0); " vs "; gameTeams$(1)
-    'Print #11, lineNumber, ydLine, ydsToFirst, fgAttLine, gameClock!, score(P1, 0), score(D, 0)
+    '""ineNumber, ydLine, ydsToFirst, fgAttLine, gameClock!, score(P1, 0), score(D, 0)
     'Print #11, gameTeams$(P1), playCall
     'Print #11, penaltyYds!
     'Print #11, gameTeams$(P1)
@@ -25583,6 +25700,75 @@ Function decideOnside%
     decideOnside% = shouldTryOnside
 
 End Function
+
+
+'----------------------------------------
+'      EnforceFromFoulSpot% Function
+'----------------------------------------
+'For offensive holding / illegal block penalties
+'
+'NFL (2026 Official Playing Rules):
+'  - Running play: three-and-one method (14-3-6). Offensive foul behind the basic spot
+'    (the dead-ball spot) = spot of the foul.
+'    Exceptions: foul behind the line of scrimmage = previous spot (14-3-6, Exc. 1);
+'    foul beyond the line when the run ends behind it = previous spot (14-3-6, Exc. 3).
+'  - Passing play: any foul from the snap until the pass ends = previous spot (14-4-5).
+'    A sack is a running play (no pass thrown), so the exceptions above apply.
+'  - Spot of the foul behind the line: Pro pre-1975 (unverified)
+'        the only documented 1974 change was defensive fouls behind the line
+'       moved to the previous spot
+'  - Run fouls beyond the line: spot of the foul in all eras (no documented change)
+'
+'NCAA (Rule 2-25-10 basic spots; 10-2-2-c and d):
+'  - Offensive fouls behind the basic spot are spot fouls (2-25-10). Basic spot: run ending
+'    beyond the neutral zone = end of the run; run ending behind it, or a pass play = previous spot.
+'  - Holding behind the neutral zone, on a pass or a run ending behind it: previous spot
+'    from 1999 (9-3-3-b PENALTY). Spot of the foul through 1998.
+'  - Illegal block (and facemask, illegal use of hands, personal fouls) behind the neutral zone:
+'    previous spot from 2001 (2-25-10-a, b and d, Exc. 4). Spot of the foul through 2000.
+
+Function EnforceFromFoulSpot% (isHolding, isIllegalBlock, behindLine)
+    '1 = enforce from the spot of the foul
+    '0 = enforce from the previous spot
+
+    Dim enforceFoulLine
+
+    enforceFoulLine = 0
+
+    If behindLine Then
+        'Foul behind the line (pass play or sack)
+        'spot of the foul only (older eras)
+        If ruleOptType = 0 Then
+            'NCAA
+            If ruleOptColl <= 6 Then
+                'Before 1991
+                enforceFoulLine = 1
+            End If
+            If ruleOptColl = 7 And isHolding = 1 And teamYears(impactTeam) < 1999 Then
+                '1992 - 1998
+                enforceFoulLine = 1
+            End If
+            If ruleOptColl = 7 And isIllegalBlock = 1 And teamYears(impactTeam) < 2001 Then
+                '1999-2000
+                enforceFoulLine = 1
+            End If
+        Else
+            'NFL
+            If ruleOptPro <= 1 Or (ruleOptPro = 2 And teamYears(impactTeam) = 1974) Then
+                enforceFoulLine = 1
+            End If
+        End If
+    Else
+        'Foul beyond the line on a run
+        'spot of the foul (clamped to the end of the run),
+        'NFL and NCAA, all eras (basic spot / three-and-one principle)
+        enforceFoulLine = 1
+    End If
+
+    EnforceFromFoulSpot% = enforceFoulLine
+
+End Function
+
 
 
 '----------------------------------------
@@ -26723,6 +26909,104 @@ Function SpotPhraseStr$ (rawYd As Single, includeYardLine As Integer)
     End If
 
     SpotPhraseStr$ = phraseStr$
+
+End Function
+
+
+'----------------------------------------
+'         TeamDirection Function
+'----------------------------------------
+'This function determiens which physical
+'direction (1=right, 0=left) the given team
+'(1=home, 0=visiting) is attacking for
+'this quarter.
+Function TeamDirection (team, quarter)
+    homeDir = quarter Mod 2
+
+    If team = 1 Then
+        TeamDirection = homeDir
+    Else
+        TeamDirection = 1 - homeDir
+    End If
+
+End Function
+
+
+'----------------------------------------
+'          TickerTime Function
+'----------------------------------------
+'This subroutine determines which of the
+'pre-determined time intervals the ticker
+'display should be using.
+Function TickerTime% (timeInterval, X)
+
+    Shared tickerStart
+
+    tickerIdx = timeInterval + (tickerStart - ST%(X)) * 3
+
+    If tickerIdx < 0 Then tickerIdx = 0
+    If tickerIdx > 14 Then tickerIdx = 14
+    If gameOver = 1 Then tickerIdx = 14
+
+    TickerTime% = tickerIdx
+
+End Function
+
+
+'----------------------------------------
+'        TwoMinSupported% Function
+'----------------------------------------
+'This functions returns a value based on
+'whether the current feature set supports
+'a 2-minute warning
+Function TwoMinSupported%
+
+    'Pro rules from 1942 (commonly cited start; unverified),
+    'College from 2024 (the two-minute timeout)
+    If (ruleOptType <> 0 And teamYears(impactTeam) >= 1942) Or _
+        (ruleOptType = 0 And teamYears(impactTeam) >= 2024) Then
+        TwoMinSupported% = 1
+    Else
+        TwoMinSupported% = 0
+    End If
+
+End Function
+
+
+'----------------------------------------
+'        TwoMinuteStart! Function
+'----------------------------------------
+'Deternines when end-of-half clock management
+'should begins
+'If there is a 2-minute warning, start then.
+'Otherwise, start one play earlier
+' (a running-clock play takes 33-37 seconds)
+Function TwoMinuteStart! ()
+
+    If TwoMinSupported% = 1 Then
+        TwoMinuteStart! = 120
+    Else
+        TwoMinuteStart! = 155
+    End If
+
+End Function
+
+
+'----------------------------------------
+'        WindFavoredTeam Function
+'----------------------------------------
+'This function determines which team
+'(1=home, 0=visiting) currently has wind,
+'given a fixed screen dir. and quarter.
+Function WindFavoredTeam (windScreenDir, quarter)
+
+    homeDir = quarter Mod 2
+
+    If windScreenDir = homeDir Then
+        WindFavoredTeam = 1
+    Else
+        WindFavoredTeam = 0
+    End If
 
 End Function
 
