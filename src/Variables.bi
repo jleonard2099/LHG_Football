@@ -433,7 +433,7 @@ Dim Shared kickPendingIsOffsides, kickPendingIsRetBase
 Dim Shared kickPendingType
 Dim Shared kickPrevLongYds, kickRetCredited
 Dim Shared lastConvChoice, lastPlayPenalty, lastPlayType, last2PlayType, last3PlayType, lastPlayYards
-Dim Shared lineToGainOffset, loseDown, nbrLines, 
+Dim Shared lineToGainOffset, loseDown, nbrLines 
 Dim Shared otPossBeforeInt, otPossBeforeSwap
 Dim Shared P1, patGood, pendingFoulTeam, pendingScore
 Dim Shared playContex, playerMode, playerOpt, playType

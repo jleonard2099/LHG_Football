@@ -2322,10 +2322,6 @@ Sub FOOTBALL ()
 
     If d100% <= offRecovChance Then
 
-
-        Print #11, "650 KEEP: pendingFlag="; pendingFlag; " kickPendingType="; kickPendingType; " flagOnPlay="; flagOnPlay
-
-
         'The team that had the ball, keeps it
         If playContext = 14 Then
             pbpString$ = YardageResultStr$("HE", "JUST A LITTLE FROM FALLING ON IT", "FALLS ON IT NEAR")
@@ -2622,21 +2618,6 @@ Sub FOOTBALL ()
 
     700 '
     'Pre-snap condition resets
-
-
-    'TEMP: force a leading team to 4th down with 20 seconds left, defense out of timeouts (one time only)
-    If dbgKneel4 = 1 And quarter = 4 And gameClock! <= 60 And score(P1, 0) > score(D, 0) Then
-        Print #11, "DBG KNEEL4 FIRED: 4th and 2 at the opp 10, clock 20, lead"; score(P1, 0) - score(D, 0)
-        currDown = 4
-        gameClock! = 20
-        timeouts(D) = 0
-        dbgKneel4 = 0
-        ydLine = 90
-        ydsToFirst = 2
-    End If
-    Print #11, "AT 700: down"; currDown; " clock"; gameClock!; " kneelCalled="; kneelCalled; " qbTakeKnee="; qbTakeKnee
-
-
     Call ResetPlayState
     afterConv = 0
     deadBall = 0
@@ -6357,8 +6338,6 @@ Sub FOOTBALL ()
             ydLine = ydLine + CappedPenYds(convPenYds!, ydLine, convPenGoalCap)
             If ydLine > 99 Then ydLine = 99
 
-            Print #11, "REBUILD: base="; convBase!; " total in="; convPenTotal!; " this foul="; convPenYds!; " cap="; convPenGoalCap; " -> ydLine="; ydLine
-
             convPenTotal! = ydLine - convBase!
             convPenYds! = 0
             convPenGoalCap = 0
@@ -6447,8 +6426,6 @@ Sub FOOTBALL ()
             'Track yardline for latest conversison
             ydLine = ydLine + CappedPenYds(convPenYds!, ydLine, convPenGoalCap)
             If ydLine > 99 Then ydLine = 99
-
-            Print #11, "REBUILD: base="; convBase!; " total in="; convPenTotal!; " this foul="; convPenYds!; " cap="; convPenGoalCap; " -> ydLine="; ydLine
 
             convPenTotal! = ydLine - convBase!
             convPenYds! = 0
@@ -7706,7 +7683,6 @@ Sub FOOTBALL ()
             End If
 
             trimYds! = retEnd! - kickEnforceYdLine!
-            Print #11, "TRIM: retEnd="; retEnd!; " enforce="; kickEnforceYdLine!; " trim="; trimYds!
 
             If trimYds! > 0 Then
                 If koPenalty = 1 Then
@@ -7751,7 +7727,6 @@ Sub FOOTBALL ()
 
             'Half / OT can't end on defensive penalty
             If (quarter = 2 Or quarter >= 4) And gameClock! <= 0 Then
-                Print #11, "CLOCK SET TO 1 (penalty charge): Q"; quarter; " clock"; gameClock! '<<< NEW
                 timePoss(P1) = timePoss(P1) - (1 - gameClock!)
                 gameClock! = 1
             End If
@@ -8881,8 +8856,6 @@ Sub FOOTBALL ()
 
             'A half can't end on a DEF penalty
             If defPenThisPlay = 1 And (quarter = 2 Or quarter >= 4) And gameClock! < 1 Then
-
-                Print #11, "CLOCK SET TO 1 (runoff floor): Q"; quarter; " clock"; gameClock!; " defPenThisPlay="; defPenThisPlay '<<< NEW
 
                 'Refund the extra time of possession
                 timePoss(P1) = timePoss(P1) - (1 - gameClock!)
@@ -15232,8 +15205,6 @@ Sub ComputerOffense ()
                 playCall = 9
                 kneelCalled = 1
 
-                Print #11, "KNEEL DECIDED: down"; currDown; " clock"; gameClock!; " kneelClock"; kneelClock!
-
             Else
 
                 Call Rolld100(RN1)
@@ -18668,8 +18639,6 @@ Sub FirstDownAfterPlay
 
     'Increase first downs
     gameStatsTeam(P1, 0) = gameStatsTeam(P1, 0) + 1
-
-    If gameClock! <= 0 Then Print #11, "CLOCK SET TO 1 (first down): Q"; quarter; " clock"; gameClock! '<<< NEW
 
     If gameClock! <= 0 Then gameClock! = 1
 
