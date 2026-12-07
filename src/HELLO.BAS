@@ -58,10 +58,6 @@ DefInt A-Z
 '$Include: 'BoxRoutines.bi'
 '$Include: 'FileTeamSelection.bi'
 '$Include: 'Variables.bi'
-Dim Shared otEndDir
-Dim Shared playCall, playContext, playerMode, playerOpt
-Dim Shared ydsGained As Single, ydLine As Single, ydLineTeam As Single, ydsToScore As Single
-
 '$Include: 'MainRoutines.bi'
 '$Include: 'TITLE.bi'
 
@@ -4391,17 +4387,21 @@ Sub FOOTBALL ()
             'PUNTSNAP
             Select Case puntChoice
 
+
                 Case 2, 3
 
                     ' *** FAKE PUNT - RUN/PASS ***
-                    If puntDefChoice = 2 Then
+                    If puntDefChoice = 2 And IsOffenseHuman Then
 
+                        'Defense is set for a fake
+                        'Give the offense a chance to change its mind
                         pbpString$ = gameTeams$(D) + " IS IN PUNT SAFE SET...FAKE PUNT? (Y/N)"
                         Call PBP
 
                         Do
                             I$ = GetKeyPress$
                         Loop Until UCase$(I$) = "Y" Or UCase$(I$) = "N"
+
                     End If
 
                     Call PreSnapCheck
@@ -4411,131 +4411,165 @@ Sub FOOTBALL ()
 
                     If UCase$(I$) = "Y" Or puntDefChoice <> 2 Then
 
+                        passIncomplete = 0
+
                         If puntChoice = 3 Then
 
                             ' *** FAKE W/PASS ***
                             playType = 2
                             ydsGained = 0
+
                             pbpString$ = "IT'S A FAKE!!! " + punter$(P1, 0) + " IS LOOKING TO PASS"
                             Call PBP
 
-                            Call Rolld100(RN0)
+                            'Completion chance by defense and distance
+                            '(NFL 2018-23 fake punt passes: 79% complete at 1-5 to go, 67% at 6-15)
+                            Select Case puntDefChoice
 
-                            If puntDefChoice = 0 Then
-
-                                Select Case RN0
-
-                                    'Fake punts convert about 50% of the time
-                                    Case 1 To 50:
-                                        ydsGained = Int(Rnd(1) * 27)
-
-                                    Case 51 To 90:
-                                        pbpString$ = "THE PASS FALLS INCOMPLETE"
-                                        Call PBP
-                                        playSegment = 4
-                                        GoTo 3309
-
-                                    Case 91 To 100:
-                                        pbpString$ = "THE PASS IS INTERCEPTED!"
-                                        Call PBP
-                                        GoTo 3876
-
-                                End Select
-
-                            End If
-
-                            If puntDefChoice = 1 Then
-
-                                Select Case RN0
-
-                                    Case 1 To 26:
-                                        ydsGained = Int(Rnd(1) * 20)
-
-                                    Case 27 To 80:
-                                        pbpString$ = "THE PASS FALLS INCOMPLETE"
-                                        Call PBP
-                                        playSegment = 4
-                                        GoTo 3309
-
-                                    Case 81 To 90:
-                                        pbpString$ = "THE PASS IS INTERCEPTED!"
-                                        Call PBP
-                                        GoTo 3876
-
-                                    Case 91 To 100:
-                                        ydsGained = 100 - ydLine
-
-                                End Select
-
-                            End If
-
-                            If puntDefChoice = 2 Then
-
-                                Select Case RN0
-
-                                    Case 1 To 10:
-                                        ydsGained = Int(Rnd(1) * 7) + 6
-
-                                    Case 11 To 80:
-                                        pbpString$ = "THE PASS FALLS INCOMPLETE"
-                                        Call PBP
-                                        playSegment = 4
-                                        GoTo 3309
-
-                                    Case 81 To 100:
-                                        pbpString$ = "THE PASS IS INTERCEPTED!"
-                                        Call PBP
-                                        GoTo 3876
-
-                                End Select
-
-                            End If
-
-                            pbpString$ = "PASS IS COMPLETE FOR "
-
-                            playYdLine! = ydsGained + ydLine
-
-                            If IsTouchdown(playYdLine!) Then
-                                gainShown = ShownYards%(ydLine, 100 - ydLine)
-                                If gainShown < 1 Then gainShown = 1
-                            Else
-                                gainShown = ShownYards%(ydLine, ydsGained)
-                            End If
-
-                            Select Case gainShown
-                                Case Is > 0
-                                    yardText$ = YardsGainedStr$(gainShown)
-                                    pbpString$ = pbpString$ + yardText$ + YardUnit$(yardText$)
                                 Case 0
-                                    pbpString$ = pbpString$ + "NO GAIN"
+                                    'Set up return
+                                    If ydsToFirst < 6 Then
+                                        fakePassRate = 53
+                                    ElseIf ydsToFirst <= 15 Then
+                                        fakePassRate = 45
+                                    Else
+                                        fakePassRate = 20
+                                    End If
+
+                                Case 1
+                                    'Go for the block
+                                    If ydsToFirst < 6 Then
+                                        fakePassRate = 28
+                                    ElseIf ydsToFirst <= 15 Then
+                                        fakePassRate = 24
+                                    Else
+                                        fakePassRate = 11
+                                    End If
+
                                 Case Else
-                                    yardText$ = YardsGainedStr$(-gainShown)
-                                    pbpString$ = pbpString$ + "A LOSS OF " + yardText$ + YardUnit$(yardText$)
+                                    'Punt safe
+                                    If ydsToFirst < 6 Then
+                                        fakePassRate = 11
+                                    ElseIf ydsToFirst <= 15 Then
+                                        fakePassRate = 9
+                                    Else
+                                        fakePassRate = 4
+                                    End If
+
                             End Select
 
-                            Call PBP
+                            Call Rolld100(RN0)
+
+                            Select Case puntDefChoice
+
+                                Case 0
+                                    'Set up return
+                                    Select Case RN0
+                                        Case 1 To fakePassRate
+                                            ydsGained = Int(Rnd(1) * 27)
+                                        Case fakePassRate + 1 To 90
+                                            pbpString$ = "THE PASS FALLS INCOMPLETE"
+                                            Call PBP
+                                            playSegment = 4
+                                            passIncomplete = 1
+                                        Case 91 To 100
+                                            pbpString$ = "THE PASS IS INTERCEPTED!"
+                                            Call PBP
+                                            GoTo 3876
+                                    End Select
+
+                                Case 1
+                                    'Go for the block
+                                    Select Case RN0
+                                        Case 1 To fakePassRate
+                                            ydsGained = Int(Rnd(1) * 20)
+                                        Case fakePassRate + 1 To 80
+                                            pbpString$ = "THE PASS FALLS INCOMPLETE"
+                                            Call PBP
+                                            playSegment = 4
+                                            passIncomplete = 1
+                                        Case 81 To 90
+                                            pbpString$ = "THE PASS IS INTERCEPTED!"
+                                            Call PBP
+                                            GoTo 3876
+                                        Case 91 To 100
+                                            ydsGained = 100 - ydLine
+                                    End Select
+
+                                Case Else
+                                    'Punt safe
+                                    Select Case RN0
+                                        Case 1 To fakePassRate
+                                            ydsGained = Int(Rnd(1) * 7) + 6
+                                        Case fakePassRate + 1 To 80
+                                            pbpString$ = "THE PASS FALLS INCOMPLETE"
+                                            Call PBP
+                                            playSegment = 4
+                                            passIncomplete = 1
+                                        Case 81 To 100
+                                            pbpString$ = "THE PASS IS INTERCEPTED!"
+                                            Call PBP
+                                            GoTo 3876
+                                    End Select
+
+                            End Select
+
+                            If passIncomplete = 0 Then
+
+                                pbpString$ = "PASS IS COMPLETE FOR "
+
+                                'Whole-yard gain as the spots show it
+                                If IsTouchdown(ydLine + ydsGained) Then
+                                    '(a score from inside the 1 counts as 1 yard)
+                                    gainShown = ShownYards%(ydLine, 100 - ydLine)
+                                    If gainShown < 1 Then gainShown = 1
+                                Else
+                                    gainShown = ShownYards%(ydLine, ydsGained)
+                                End If
+
+                                Select Case gainShown
+                                    Case Is > 0
+                                        yardText$ = YardsGainedStr$(gainShown)
+                                        pbpString$ = pbpString$ + yardText$ + YardUnit$(yardText$)
+                                    Case 0
+                                        pbpString$ = pbpString$ + "NO GAIN"
+                                    Case Else
+                                        yardText$ = YardsGainedStr$(-gainShown)
+                                        pbpString$ = pbpString$ + "A LOSS OF " + yardText$ + YardUnit$(yardText$)
+                                End Select
+
+                                Call PBP
+
+                            End If
 
                         Else
 
+                            ' *** FAKE W/RUN ***
                             playType = 1
                             Call PuntFakeRunPlay(puntDefChoice)
 
-                            playYdLine! = ydsGained + ydLine
-
                         End If
 
-                        If IsSafety(playYdLine!) Then
-                            GoTo 3250
-                        End If
+                        playYdLine! = ydsGained + ydLine
 
-                        If IsTouchdown(playYdLine!) Then
-                            'For stats, gain only counts to goal line
-                            'Play resolution handles TD
-                            ydsGained = 100 - ydLine
+                        'Play results - fake punt (an incomplete pass goes straight to resolution)
+                        If passIncomplete = 0 Then
+
+                            If IsSafety(playYdLine!) Then
+                                GoTo 3250
+                            End If
+
+                            If IsTouchdown(playYdLine!) Then
+                                'For stats, gain only counts to goal line
+                                'Play resolution handles TD
+                                ydsGained = 100 - ydLine
+                            End If
+
+                            fumbPlayType = 2
+
                         End If
 
                         'Resolve play - fake punt
-                        fumbPlayType = 2
                         GoTo 3309
 
                     End If 'Done processing fake punt
@@ -5090,6 +5124,8 @@ Sub FOOTBALL ()
                 'Fake Field Goal Was Chosen
                 If fgTypeChoice > 0 Then
 
+                    'Pass completion chance by distance
+                    '(the run sets its own in FGFakeRunPlay)
                     Select Case ydsToFirst
 
                         Case Is < 6
@@ -5097,12 +5133,12 @@ Sub FOOTBALL ()
                             passFakeSuccess(1) = 55
                             passFakeSuccess(2) = 30
 
-                        Case 6 To 15
+                        Case Is <= 15
                             'Medium Yardage
                             passFakeSuccess(1) = 40
                             passFakeSuccess(2) = 20
 
-                        Case Is > 15
+                        Case Else
                             'Long Yardage
                             passFakeSuccess(1) = 15
                             passFakeSuccess(2) = 5
@@ -5110,7 +5146,7 @@ Sub FOOTBALL ()
                     End Select
 
                     ' *** FAKE FIELD GOAL ***
-                    If fgDefChoice = 2 Then
+                    If fgDefChoice = 2 And IsOffenseHuman Then
 
                         'Defense is set for a fake
                         'Give the offense a chance to change its mind
@@ -5130,46 +5166,22 @@ Sub FOOTBALL ()
                         GoTo HANDLEPENALTY
                     End If
 
+                    passIncomplete = 0
+
                     If fgTypeChoice = 1 Then
 
                         ' *** FAKE W/RUN ***
                         playType = 1
-
                         Call FGFakeRunPlay(fgDefChoice)
-
-                        playYdLine! = ydsGained + ydLine
-
-                        'Play results - FG Fake Run
-                        If endZone = 1 Then
-                            'Skip straight to play results;
-                            'don't tally any stats
-                            Call TryForTwoResult(ydsForConv)
-                            GoTo CheckPoss_2PtConv
-                        Else
-
-                            If IsSafety(playYdLine!) Then
-                                GoTo 3250
-                            End If
-
-                            If IsTouchdown(playYdLine!) Then
-                                'For stats, gain only counts to goal line
-                                'Play resolution handles TD
-                                ydsGained = 100 - ydLine
-                            End If
-
-                        End If
 
                     Else
 
                         ' *** FAKE W/PASS ***
                         playType = 2
+                        ydsGained = 0
 
                         pbpString$ = "IT'S A FAKE!!! THE HOLDER IS LOOKING TO PASS"
                         Call PBP
-
-                        ydsGained = 0
-                        passIncomplete = 0
-                        passIntercepted = 0
 
                         Call Rolld100(RN0)
 
@@ -5177,24 +5189,23 @@ Sub FOOTBALL ()
 
                             Case 1
                                 'FG Block
-
                                 Select Case RN0
 
-                                    Case 1 To passFakeSuccess(1):
+                                    Case 1 To passFakeSuccess(1)
                                         ydsGained = Int(Rnd(1) * 20)
 
-                                    Case passFakeSuccess(1) + 1 To 85:
+                                    Case passFakeSuccess(1) + 1 To 85
                                         pbpString$ = "THE PASS FALLS INCOMPLETE"
                                         Call PBP
                                         playSegment = 4
                                         passIncomplete = 1
 
-                                    Case 86 To 91:
+                                    Case 86 To 91
                                         pbpString$ = "THE PASS IS INTERCEPTED"
                                         Call PBP
-                                        passIntercepted = 1
+                                        GoTo 3876
 
-                                    Case 92 To 100:
+                                    Case 92 To 100
                                         ydsGained = 100 - ydLine
 
                                 End Select
@@ -5203,121 +5214,85 @@ Sub FOOTBALL ()
                                 'FG Safe
                                 Select Case RN0
 
-                                    Case 1 To passFakeSuccess(2):
+                                    Case 1 To passFakeSuccess(2)
                                         ydsGained = Int(Rnd(1) * 7) + 6
 
-                                    Case passFakeSuccess(2) + 1 To 95:
+                                    Case passFakeSuccess(2) + 1 To 95
                                         pbpString$ = "THE PASS FALLS INCOMPLETE"
                                         Call PBP
                                         playSegment = 4
                                         passIncomplete = 1
-                                        GoTo 3309
 
-                                    Case 96 To 98:
+                                    Case 96 To 98
                                         pbpString$ = "THE PASS IS INTERCEPTED"
                                         Call PBP
-                                        passIntercepted = 1
+                                        GoTo 3876
 
-                                    Case 99 To 100:
+                                    Case 99 To 100
                                         ydsGained = 100 - ydLine
 
                                 End Select
 
                         End Select
 
-                        'Fake FG Pass
-                        If passIntercepted = 1 Then
+                        If passIncomplete = 0 Then
 
-                            scoreX0 = 0
+                            pbpString$ = "PASS IS COMPLETE FOR "
 
-                            'Team Pass Att
-                            gameStatsTeam(P1, 3) = gameStatsTeam(P1, 3) + 1
-                            'Team Int
-                            gameStatsTeam(P1, 5) = gameStatsTeam(P1, 5) + 1
-
-                            intQBCredited = 0
-                            If fleaFlicker <> 1 Then
-                                'QB Pass Att
-                                gameStatsPlayer(P1, I1, 9) = gameStatsPlayer(P1, I1, 9) + 1
-                                'QB Interceptions
-                                gameStatsPlayer(P1, I1, 11) = gameStatsPlayer(P1, I1, 11) + 1
-                                intQBCredited = 1
+                            'Whole-yard gain as the spots show it
+                            If IsTouchdown(ydLine + ydsGained) Then
+                                'Touchdown is only worth yards left on the field
+                                '(a score from inside the 1 counts as 1 yard)
+                                gainShown = ShownYards%(ydLine, 100 - ydLine)
+                                If gainShown < 1 Then gainShown = 1
+                            Else
+                                gainShown = ShownYards%(ydLine, ydsGained)
                             End If
 
-                            'Record INT's for Defense
-                            gameInts(D, defPlayer, 0) = gameInts(D, defPlayer, 0) + 1
+                            Select Case gainShown
+                                Case Is > 0
+                                    yardText$ = YardsGainedStr$(gainShown)
+                                    pbpString$ = pbpString$ + yardText$ + YardUnit$(yardText$)
+                                Case 0
+                                    pbpString$ = pbpString$ + "NO GAIN"
+                                Case Else
+                                    yardText$ = YardsGainedStr$(-gainShown)
+                                    pbpString$ = pbpString$ + "A LOSS OF " + yardText$ + YardUnit$(yardText$)
+                            End Select
 
-                            'Update possession for DEF (interception)
-                            If isOT = 1 And overtimeOpt >= 6 Then
-                                otPossBeforeInt = nbrPossOT(D)
-                                nbrPossOT(D) = 1
-                            End If
-
-                            Call AddPossessionTime(P1, 5, 8)
-
-                            GoTo InterceptionReturn
-
-                        Else
-
-                            If passIncomplete <> 1 Then
-
-                                pbpString$ = "PASS IS COMPLETE FOR "
-
-                                playYdLine! = ydsGained + ydLine
-
-                                'Whole-yard gain as the spots show it
-                                If IsTouchdown(playYdLine!) Then
-                                    'Touchdown is only worth yards left on the field
-                                    '(a score from inside the 1 counts as 1 yard)
-                                    gainShown = ShownYards%(ydLine, 100 - ydLine)
-                                    If gainShown < 1 Then gainShown = 1
-                                Else
-                                    gainShown = ShownYards%(ydLine, ydsGained)
-                                End If
-
-                                Select Case gainShown
-                                    Case Is > 0
-                                        yardText$ = YardsGainedStr$(gainShown)
-                                        pbpString$ = pbpString$ + yardText$ + YardUnit$(yardText$)
-                                    Case 0
-                                        pbpString$ = pbpString$ + "NO GAIN"
-                                    Case Else
-                                        yardText$ = YardsGainedStr$(-gainShown)
-                                        pbpString$ = pbpString$ + "A LOSS OF " + yardText$ + YardUnit$(yardText$)
-                                End Select
-
-                                Call PBP
-                                
-                                'Play results - FG Fake Pass
-                                If endZone = 1 Then
-
-                                    'Skip straight to play results;
-                                    'don't tally any stats
-                                    Call TryForTwoResult(ydsForConv)
-                                    GoTo CheckPoss_2PtConv
-
-                                Else
-
-                                    If IsSafety(playYdLine!) Then
-                                        GoTo 3250
-                                    End If
-
-                                    If IsTouchdown(playYdLine!) Then
-                                        'For stats, gain only counts to goal line
-                                        'Play resolution handles TD
-                                        ydsGained = 100 - ydLine
-                                    End If
-
-                                End If
-
-                            End If
+                            Call PBP
 
                         End If
 
                     End If
 
+                    playYdLine! = ydsGained + ydLine
+
+                    'Play results - FG fake (an incomplete pass goes straight to resolution)
+                    If passIncomplete = 0 Then
+
+                        If endZone = 1 Then
+                            'Skip straight to play results;
+                            'don't tally any stats
+                            Call TryForTwoResult(ydsForConv)
+                            GoTo CheckPoss_2PtConv
+                        End If
+
+                        If IsSafety(playYdLine!) Then
+                            GoTo 3250
+                        End If
+
+                        If IsTouchdown(playYdLine!) Then
+                            'For stats, gain only counts to goal line
+                            'Play resolution handles TD
+                            ydsGained = 100 - ydLine
+                        End If
+
+                        fumbPlayType = 2
+
+                    End If
+
                     'Resolve play - FG fake
-                    fumbPlayType = 2
                     GoTo 3309
 
                 Else
@@ -8638,6 +8613,7 @@ Sub FOOTBALL ()
     Else
         pbpString$ = "PASS IS INTERCEPTED"
     End If
+
     intDefPlayer = defPlayer
 
     scoreX0 = 0
@@ -9060,8 +9036,8 @@ Sub FOOTBALL ()
     '----- NOODLE -----
 
     3876 '
-    'Punt Fake - Pass Intercepted
-    scoreX0 = 0
+	'Fake punt / fake field goal - pass intercepted
+	scoreX0 = 0
 
     'Team Pass Att
     gameStatsTeam(P1, 3) = gameStatsTeam(P1, 3) + 1
@@ -9072,6 +9048,15 @@ Sub FOOTBALL ()
     gameStatsPlayer(P1, I1, 9) = gameStatsPlayer(P1, I1, 9) + 1
     'QB Pass INT
     gameStatsPlayer(P1, I1, 11) = gameStatsPlayer(P1, I1, 11) + 1
+    intQBCredited = 1
+
+	'Defender who made the interception
+    If defInts(D) > 0 Then
+        Call FINDINT(defPlayer)
+    End If
+
+	'Record INT's for Defense
+    gameInts(D, defPlayer, 0) = gameInts(D, defPlayer, 0) + 1
 
     'Update possession for DEF (interception)
     If isOT = 1 And overtimeOpt >= 6 Then

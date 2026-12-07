@@ -434,11 +434,13 @@ Dim Shared kickPendingType
 Dim Shared kickPrevLongYds, kickRetCredited
 Dim Shared lastConvChoice, lastPlayPenalty, lastPlayType, last2PlayType, last3PlayType, lastPlayYards
 Dim Shared lineToGainOffset, loseDown, nbrLines 
-Dim Shared otPossBeforeInt, otPossBeforeSwap
+Dim Shared otEndDir, otPossBeforeInt, otPossBeforeSwap
 Dim Shared P1, passTypeCmpAdj, patGood
 Dim Shared pendingFoulTeam, pendingScore
-'Dim Shared playCall, playContext, playerMode, playerOpt
+Dim Shared playCall, playContext, playerMode, playerOpt
 Dim Shared playResultSafety, playResultTD, playType
+
+
 
 'playSegment is where this play is in the natural order of a down.
 ' This is used to make time runoff accurate when plays end.
@@ -469,7 +471,7 @@ Dim Shared pbpDelay!, penaltyYds!, playTimeCharged!, puntSaveTimePoss!
 Dim Shared resultLine!, snapYdsToFirst!, timeElapsed!
 
 Dim Shared ydsToFirst As Single
-'Dim Shared ydsGained As Single, ydLine As Single, ydLineTeam As Single, ydsToScore As Single
+Dim Shared ydsGained As Single, ydLine As Single, ydLineTeam As Single, ydsToScore As Single
 
 Dim Shared pbpText$(1 To MAX_PBP_LINES)
 
