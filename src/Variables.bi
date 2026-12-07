@@ -399,11 +399,10 @@ Dim Shared infracOffset!, intRetYdsCredited!
 Dim Shared kickYL!, playYdLine!
 
 ' Shared / Global
-Dim Shared earlyExit
-Dim Shared ballPosCmpAdj, passTypeCmpAdj, windCmpAdj
 
 'BW = black & white; as in, set to 1 and the game will lose all color
-Dim Shared autoPlay, avgRecYds, ballFumbled, BW
+Dim Shared autoPlay, avgRecYds
+Dim Shared ballFumbled, BW
 Dim Shared catchPctSuccess, chainStart, chainEnd
 Dim Shared checkFumbRev, chosenPlay
 Dim Shared conv2PtPending, convChoice, convGood
@@ -412,6 +411,7 @@ Dim Shared coverage, compTeam, catchYds, currDown
 Dim Shared defPlayer, enforceOnKO
 Dim Shared D, deferCompile, dLine
 Dim Shared displayGain, displayLoss
+Dim Shared earlyExit
 Dim Shared endAllGames, endYds, endZone, expCompPct
 Dim Shared fgAttLine, fgSuccessChance, ffPctSuccess
 Dim Shared firstDownClockOpt, fleaFlicker, foulLine
@@ -435,10 +435,17 @@ Dim Shared kickPrevLongYds, kickRetCredited
 Dim Shared lastConvChoice, lastPlayPenalty, lastPlayType, last2PlayType, last3PlayType, lastPlayYards
 Dim Shared lineToGainOffset, loseDown, nbrLines 
 Dim Shared otPossBeforeInt, otPossBeforeSwap
-Dim Shared P1, patGood, pendingFoulTeam, pendingScore
-Dim Shared playContex, playerMode, playerOpt, playType
-Dim Shared playCall, playContext
-Dim Shared playResultSafety, playResultTD, playSegment
+Dim Shared P1, passTypeCmpAdj, patGood
+Dim Shared pendingFoulTeam, pendingScore
+'Dim Shared playCall, playContext, playerMode, playerOpt
+Dim Shared playResultSafety, playResultTD, playType
+
+'playSegment is where this play is in the natural order of a down.
+' This is used to make time runoff accurate when plays end.
+' Corresponding values and associated runoff are detailed in the
+' ApplyClockRunoff subroutine.
+Dim Shared playSegment
+
 Dim Shared periodNbr, postPlayFoul, puntRetIdx
 Dim Shared overtimeOpt, overuseAdj, nbrScores
 Dim Shared quarter, qback
@@ -448,20 +455,8 @@ Dim Shared rushBase, rushEra
 Dim Shared scoreX0, scorePenaltyType, snapD, snapP1
 Dim Shared sndOpt, startYds, useTicker, windScreenDir
 Dim Shared toBeforeSnap, totalSTPenalties
-Dim Shared windFavorTeam
-
-'playSegment appears to represent a position in the order of a play
-'0   Start clock
-'1   Huddle?
-'2   Snap
-'3   Play in action
-'4   Stop the clock (incomplete pass, first down)
-'5   Possession change (Safety, Defense recover fumble, kick return, etc.)
-'6   End of Play (Whistle)
-'7   ???
-'8   Assess penalty
-'9   Timeout
-
+Dim Shared windCmpAdj, windFavorTeam
+	
 'The below 2 variables are related to scout report
 Dim Shared XD, XE
 
@@ -474,7 +469,7 @@ Dim Shared pbpDelay!, penaltyYds!, playTimeCharged!, puntSaveTimePoss!
 Dim Shared resultLine!, snapYdsToFirst!, timeElapsed!
 
 Dim Shared ydsToFirst As Single
-Dim Shared ydsGained As Single, ydLine As Single, ydLineTeam As Single, ydsToScore As Single
+'Dim Shared ydsGained As Single, ydLine As Single, ydLineTeam As Single, ydsToScore As Single
 
 Dim Shared pbpText$(1 To MAX_PBP_LINES)
 

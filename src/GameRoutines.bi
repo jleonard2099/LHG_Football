@@ -5,10 +5,12 @@ Declare Sub AUTOSETUP (validTeam)
 Declare Sub LetterToNumber (promptVal$, J)
 Declare Sub TEAMBOX (boxHeight, teamIdx)
 Declare Sub FRAMEOPTION (boxHeight, teamIdx)
+Declare Sub CoinToss
 Declare Sub Rolld100 (randNumVar)
 Declare Sub DELAY ()
+Declare Sub AppendPenaltyYards (chargeFirst)
+Declare Sub BallPosition
 Declare Sub DownDescription
-Declare Sub CoinToss
 Declare Sub PBP ()
 Declare Sub WINDEX ()
 Declare Sub BLANKLINE ()
@@ -23,29 +25,32 @@ Declare Sub CHOOSEKICKER (currTeam)
 Declare Sub PLACEPBP ()
 Declare Sub DISPWEATHER ()
 Declare Sub CHANGEPOSS ()
+Declare Sub SetKickFoul (penalty)
 Declare Sub SETSCREEN ()
 Declare Sub Scoreboard
 Declare Sub DisplayField ()
 Declare Sub YARDLINE ()
+Declare Sub GetValidRunner (teamIdx, rbIdx, checkPass, runnerStatus)
 Declare Sub GOALLINE ()
 Declare Sub NAMEEDIT ()
 Declare Sub SCOUTREPT ()
 Declare Sub ADDBACKS ()
 Declare Sub ONSIDE ()
+Declare Sub OTPeriodChoices ()
 Declare Sub DecideFGBlock (fgFormation)
 Declare Sub INCOMPLETE ()
 Declare Sub QBSNEAK ()
 Declare Sub OffPlayOveruse ()
 Declare Sub DEF_PlayOveruse ()
-Declare Sub BLITZ ()
-Declare Sub BlitzYardageLong (I8)
-Declare Sub BLITZ2 ()
+Declare Sub BlitzPassLongGain (I8)
+Declare Sub BlitzYardagePass ()
+Declare Sub BlitzYardageRun ()
 Declare Sub COMPCHEAT (defEra)
-Declare Sub FumbleRecoverPBP ()
 Declare Sub CheckGameClock ()
-Declare Sub ApplyClockRunoff
+Declare Sub ApplyClockRunoff ()
 Declare Sub GetDefensiveEra (defEra)
 Declare Sub ComputerDefense (defEra)
+Declare Sub TwoMinDecision (menuChoice)
 Declare Sub TwoMinDefense (scoreDiff)
 Declare Sub HISTDEFENSE (defEra)
 Declare Sub ShowChainMarker ()
@@ -77,21 +82,27 @@ Declare Sub AdjustPassPlayForSequencing ()
 Declare Sub UpdatePlayHistory (playCallExecuted, yardsGained)
 Declare Sub MEASUREMENT (decimalYds!)
 Declare Sub ReceiverLossPBP (yardString$)
+Declare Sub PuntStatsSave
+Declare Sub PuntStatsRestore
+Declare Sub ResetPlayState
 Declare Sub WHICHRECEIVER
 Declare Sub TurnoverOnDowns
 Declare Sub FreePlayPenalty (penYards!, penString$)
-Declare Sub PenaltyOnKickoff (foulYdLine, autoFD, koOffsides)
-Declare Sub PenaltyOnPlaceKick (autoFD)
-Declare Sub PenaltyOnPunt (autoFD)
-Declare Sub PenaltyOnPuntReturn (prYdLine!, foulYdLine, autoFD)
+Declare Sub PenaltyOnKickoff (catchYdLine!, returnYdLine!, foulYdLine, autoFD, koOffsides)
+Declare Sub PenaltyOnPlaceKick (autoFD, penYards!, penString$)
+Declare Sub PenaltyOnPuntKick (autoFD)
+Declare Sub PenaltyOnPuntReturn (catchYdLine!, foulYdLine, autoFD)
 Declare Sub PenaltyOnScore (enforceOnKO)
+Declare Sub KickStateSave (kickType)
+Declare Sub KickStateRestore ()
 Declare Sub KOPenaltyChoice (decision, koOffsides)
 Declare Sub PenaltyChoice (decision, autoFD, scoringPenalty)
 Declare Sub PenaltyCharge (teamIdx, ydsCharged!)
+Declare Sub PreSnapCheck
 Declare Sub PenaltyPreSnap (throwFlag, liveBallFoul, autoAcc)
 Declare Sub FirstDownAfterPlay
 Declare Sub CHOOSEQB (currTeam)
-Declare Sub TimeoutCalled (teamIdx, periodOver)
+Declare Sub TimeoutCalled (teamIdx, periodOver, prevClockStop)
 Declare Sub KickoffChoices (deferOpt)
 Declare Sub Kickoff (kickChoice)
 Declare Sub PuntNotReturned (fairCatchPossible, puntType, isPenalty)
@@ -100,20 +111,18 @@ Declare Sub FINDINT (defPlayIdx)
 Declare Sub YARDAGE ()
 Declare Sub PuntReturnYards (catchYardline!)
 Declare Sub PuntFakeRunYards (choice)
-Declare Sub CheckFumble_1 (playSitutation, fumbleOnPlay)
+Declare Sub CheckFumble (playSitutation, fumbleOnPlay)
 Declare Sub FLEA (ffChance)
 Declare Sub REVGAIN ()
 Declare Sub FGFakeRunYards (choice)
-Declare Sub HANDOFF ()
+Declare Sub HANDOFF (runnerStatus)
 Declare Sub DisplayDefense
 Declare Sub PASSBALL (direction)
 Declare Sub AdjustCompPct ()
 Declare Sub SCOREUPD ()
 Declare Sub COMPILER ()
-Declare Sub TwoMinMenu (menuChoice)
 Declare Sub RUNMENU ()
 Declare Sub PASSMENU ()
-Declare Sub SHORTYARDAGE ()
 Declare Sub PASSPBP ()
 Declare Sub SACK ()
 Declare Sub QBLINE ()
@@ -124,14 +133,17 @@ Declare Sub MISSEDFG
 Declare Sub ITSGOOD
 Declare Sub MISSPAT
 Declare Sub MADEPAT
-Declare Sub KickoffReturn (kickNotReturned, isPenalty)
+Declare Sub KickoffReturn (fairCatchPossible, kickNotReturned, isPenalty)
 Declare Sub KickoffLine (applyPenalty, afterSafety)
 Declare Sub KickoffDistance ()
 Declare Sub QBTHROW ()
 Declare Sub RUNPBP ()
 Declare Sub PassCompletePBP (direction)
 Declare Sub PassYardagePBP (yardString$)
-Declare Sub Touchback (touchbackLine, endZone)
+Declare Sub ResolvePlayOutcome (resultYdLine!, flag, isLive)
+Declare Sub Touchback (touchbackLine, inEndZone)
+Declare Sub TouchdownPBP ()
+Declare Sub ScoreUndonePBP
 Declare Sub AddPossessionTime (teamIdx, minSeconds, maxSeconds)
 Declare Sub FumblePBP ()
 Declare Sub TryForTwoResult (convYds)
@@ -146,6 +158,7 @@ Declare Sub BOX2SCREEN ()
 Declare Sub ScoreSummary
 Declare Sub STATS2SCREEN ()
 Declare Sub SAVESTATS ()
+Declare Sub CompileFumbleStats ()
 Declare Sub COMPILESTATFILES (teamIdx)
 Declare Sub pbplog (lineNumber)
 Declare Sub ChooseGameTeam (yearNumber$, numberTeams, chosenIdx, teamName$, gameIdx)
@@ -156,26 +169,50 @@ Declare Sub EndOfGame
 Declare Sub CountGames ()
 
 Declare Function d100% ()
-Declare Function TickerTime% (timeInterval, X)
+Declare Function BallPosCmpFactor! ()
+Declare Function CalcDefTOChance (defScoreDiff, menuChoice)
+Declare Function CalcOffSpikeChance (offScoreDiff)
+Declare Function CanEnforceFromReturn (offsidesPenalty, decidingTeam)
+Declare Function CappedPenYds! (penYds As Single, fromYdLine As Single, goalLineCap)
 Declare Function decideOnside%
+Declare Function EnforceFromFoulSpot% (isHolding, isIllegalBlock, behindLine)
 Declare Function fatigueLevel%
 Declare Function fgLimit%
 Declare Function FieldGoalChance%
 Declare Function FieldGoalDistance%
 Declare Function FindMarkerColumn (X)
+Declare Function GetIllBlockPenYds% ()
+Declare Function GetOffHoldingPenYds%
+Declare Function GetRushYardage%
 Declare Function GetPlaySequencingModifier% ()
+Declare Function GetSackPlayer%
 Declare Function GetSneakChance%
 Declare Function GetTeamYear% (yearFromName$)
 Declare Function IsOffensePC
 Declare Function IsDefensePC
 Declare Function IsOffenseHuman
 Declare Function IsDefenseHuman
+Declare Function IsTouchdown (checkYdLine As Single)
+Declare Function IsSafety (checkYdLine As Single)
+Declare Function KOTouchedOOBFraction# ()
+Declare Function OffenseAttacksRight% ()
+Declare Function OTTwoPointRequired% ()
 Declare Function patEnforcementChance%
 Declare Function kickReturnFoulSpot% (catchYard!, returnDistance)
-Declare Function PuntDistance%
+Declare Function MinValue! (valueA As Single, valueB As Single)
+Declare Function PuntDistance% (puntType)
+Declare Function RoundHalfUp% (decimal!)
 Declare Function RoundTo1! (decimal!)
 Declare Function RoundTo2! (decimal!)
 Declare Function runnerOverused% (rbIdx)
 Declare Function scrambleChance% (qbContrib)
 Declare Function ShouldUseQuickPassing% ()
-Declare Function yardsToDecimalStr$ (sourceYds!)
+Declare Function SpotPhraseStr$ (rawYd As Single, includeYardLine As Integer)
+Declare Function TeamDirection (team, quarter)
+Declare Function TickerTime% (timeInterval, X)
+Declare Function TwoMinSupported%
+Declare Function TwoMinuteStart! ()
+Declare Function WindFavoredTeam (windScreenDir, quarter)
+Declare Function YardageResultStr$ (prefix$, zeroLittlePhrase$, zeroLinePhrase$)
+Declare Function YardLineStr$ (rawYd As Single)
+Declare Function YardsGainedStr$ (sourceYds!)

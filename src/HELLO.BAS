@@ -58,6 +58,10 @@ DefInt A-Z
 '$Include: 'BoxRoutines.bi'
 '$Include: 'FileTeamSelection.bi'
 '$Include: 'Variables.bi'
+Dim Shared otEndDir
+Dim Shared playCall, playContext, playerMode, playerOpt
+Dim Shared ydsGained As Single, ydLine As Single, ydLineTeam As Single, ydsToScore As Single
+
 '$Include: 'MainRoutines.bi'
 '$Include: 'TITLE.bi'
 
@@ -173,7 +177,7 @@ Data 0,3,-4,3,0,3,0,0,0,0,3: ' Int % Hitch
 Data 0,0,-4,0,0,3,0,0,0,0,3: ' Int % Short Pass
 Data -4,0,3,-4,-4,-6,3,3,4,4,4: ' Int % Med Pass
 Data -4,0,4,-4,-4,-6,3,3,4,4,4: ' Int % Long Pass
-Data 3,4,0,4,3,4,0,0,-4,-4,0: ' Int % Screen
+Data 2,2,2,2,2,2,2,2,0,0,0: ' Int % Screen
 Data -4,0,3,-4,-4,-4,3,3,4,4,4: ' Int % Med Play Act
 Data -4,0,4,-4,-4,-6,4,4,4,4,4: ' Int % Long Play Act
 Data 0,-4,3,-4,-4,-6,3,3,4,4,4: ' Int % Sideline
@@ -184,7 +188,7 @@ Data 31,21,21,11,40,50,8,8,-5,-5,-13: ' Comp% Hitch
 Data 21,11,11,1,30,40,-10,-10,-20,-20,-23: ' Comp% Short Pass
 Data 1,-9,6,-4,-5,-10,-19,-19,-17,-17,-13: ' Comp% Med Pass
 Data -19,-29,-9,-19,-30,-40,-25,-25,-25,-25,-17: ' Comp% Long Pass
-Data 40,40,40,40,50,50,20,20,-24,-24,-33: ' Comp% Screen
+Data 21,21,21,21,21,21,18,18,16,16,16: ' Comp% Screen
 Data 6,-19,-9,-19,-10,-10,-17,-17,-13,-13,-6: ' Comp% Med Play Act
 Data -14,-29,-19,-29,-30,-40,-25,-25,-17,-17,-6: ' Comp% Long Play Act
 Data 6,-14,1,-4,10,10,-13,-13,-19,-19,-17: ' Comp% Sideline
@@ -195,7 +199,7 @@ Data 0,1,-1,0,1,2,1,1,2,2,3: ' Y/C Hitch
 Data 0,1,-1,0,1,2,3,3,21,21,25: ' Y/C Short Pass
 Data 0,1,0,0,1,2,21,21,25,25,28: ' Y/C MED
 Data 0,1,1,2,-1,-1,33,33,42,42,42: ' Y/C Long Pass
-Data 0,1,-1,0,1,2,1,1,25,25,36: ' Y/C Screen
+Data 0,1,-1,0,1,2,1,1,3,3,3: ' Y/C Screen
 Data 1,1,-1,-2,-1,-1,25,25,28,28,31: ' Y/C Med Play Act
 Data 1,1,1,2,-1,-1,42,42,42,42,42: ' Y/C Long Play Act
 Data 0,-1,1,2,1,2,18,18,28,28,33: ' Y/C Sideline
@@ -1836,10 +1840,6 @@ Sub FOOTBALL ()
 
     Call SETSCREEN
 
-    '--- JUMP TO OT FOR TESTING
-    'quarter = 5
-    'GoTo 3364
-
     If autoPlay <> 1 And playerMode <> 2 Then
         whistle& = _SndOpen("whistle.mp3")
     End If
@@ -1847,7 +1847,6 @@ Sub FOOTBALL ()
     '----------------------------------------
     '           START OF GAME
     '----------------------------------------
-
     Call CoinToss
 
     ' ** Kickoff Choices **
@@ -1884,7 +1883,7 @@ Sub FOOTBALL ()
     currDown = 1
 
     'New possession
-    U3 = 0
+    kickoffDue = 0
 
     scoreX0 = 0
 
@@ -2083,6 +2082,8 @@ Sub FOOTBALL ()
                     endYds = startYds - ydsGained
                     Call MOVEBALL
 
+
+                    'Yards gained is fixed at this point
                     '-- ADD IN "YARDS GAINED" PBP HERE
 
                     'Increase return attempts
@@ -2101,7 +2102,7 @@ Sub FOOTBALL ()
                         ydLine = returnYL!
 
                         If IsTouchdown(returnYL!) Then
-                            'Touchdown is only worth yards left on the field
+                            'For stats, gain only counts to goal line
                             ydsGained = 100 - kickYL!
                         End If
 
@@ -2137,7 +2138,7 @@ Sub FOOTBALL ()
 
                             'Check for fumble - kick return (normal)
                             fumbPlayType = 3
-                            Call CheckFumble_1(fumbPlayType, ballFumbled)
+                            Call CheckFumble(fumbPlayType, ballFumbled)
 
                             If ballFumbled = 1 Then
 
@@ -2159,6 +2160,7 @@ Sub FOOTBALL ()
 
                         If IsTouchdown(returnYL!) Then
 
+                            'Increase return touchdowns
                             gameStatsPlayer(P1, kickRetIdx, 16) = gameStatsPlayer(P1, kickRetIdx, 16) + 1
 
                             pbpStr = Int(Rnd(1) * 4) + 1
@@ -2227,7 +2229,7 @@ Sub FOOTBALL ()
                 'Check for fumble - kick return (squib)
                 fumbPlayType = 3
 
-                Call CheckFumble_1(fumbPlayType, ballFumbled)
+                Call CheckFumble(fumbPlayType, ballFumbled)
 
                 If ballFumbled = 1 Then
 
@@ -2433,7 +2435,6 @@ Sub FOOTBALL ()
         If ruleOptType > 0 Or (ruleOptType = 0 And ruleOptColl >= 7) Then
             'Fumble Return
             'Only allowed in Pro Rules or College after 1991
-
             RN1 = Int(Rnd(1) * 3) + 1
 
             If RN1 > 2 Then
@@ -2443,14 +2444,19 @@ Sub FOOTBALL ()
                 '5% chance of return for TD
                 'This is a bit higher than the 4.75% actual
                 If d100% > 95 Then
-                    fumbRetYards = 100
+                    fumbRetYards! = 100
                 Else
-                    fumbRetYards = Int(Rnd(1) * 18)
+                    fumbRetYards! = Int(Rnd(1) * 18)
                 End If
 
-                fumbRetYards = fumbRetYards + (Int(Rnd(1) * 11) - 5) / 10
-                fumbRetYdLine! = ydLine + fumbRetYards
+                fumbRetYards! = fumbRetYards! + (Int(Rnd(1) * 11) - 5) / 10
+                fumbRetYdLine! = ydLine + fumbRetYards!
 
+                If IsTouchdown(fumbRetYdLine!) Then
+                    'For stats, gain only counts to goal line
+                    fumbRetYards! = 100 - ydLine
+                End If
+                
                 startYds = 100 - ydLine
                 endYds = 100 - fumbRetYdLine!
                 Call MOVEBALL
@@ -2465,43 +2471,26 @@ Sub FOOTBALL ()
                     '  Holding
                 End If
 
-                '-- NOTE --
-                'Currently not handling penalty + fumble + TD / Safety
-
                 If IsTouchdown(fumbRetYdLine!) Then
 
-                    pbpString$ = pbpString$ + YardsGainedStr$(100 - ydLine) + " YDS "
+                    gainShown = ShownYards%(ydLine, 100 - ydLine)
+                    If gainShown < 1 Then gainShown = 1
+                    
+                    yardText$ = YardsGainedStr$(gainShown)
+                    pbpString$ = pbpString$ + yardText$ + YardUnit$(yardText$)
                     Call PBP
-
-                    'Foul on the play is decided first
-                    If pendingFlag > 0 Then
-
-                        pendingScore = 1
-
-                        Call TouchdownPBP
-
-                        'The scoring team committed a foul
-                        If (pendingFlag = 1 And pendingFoulTeam = P1) Or (pendingFlag = 2 And kickPendingPenYds! > 0) Then
-                            Call ScoreUndonePBP
-                        End If
-
-                        GoTo FumbleFoulCheck
-
-                    End If
 
                     GoTo 3200
 
                 Else
 
-                    If Int(fumbRetYards) = 0 Then
+                    gainShown = ShownYards%(ydLine, fumbRetYards!)
+
+                    If gainShown <= 0 Then
                         pbpString$ = "THEY'LL HAVE TO SORT THIS ONE OUT FROM THE PILE."
                     Else
-                        If fumbRetYards < 0 Then
-                            pbpString$ = "HE'S DRIVEN BACK " + YardsGainedStr$(Abs(fumbRetYards)) + " YDS"
-                        Else
-                            pbpString$ = pbpString$ + YardsGainedStr$(fumbRetYards) + " YDS"
-                        End If
-
+                        yardText$ = YardsGainedStr$(gainShown)
+                        pbpString$ = pbpString$ + yardText$ + YardUnit$(yardText$)
                     End If
 
                     Call PBP
@@ -2619,6 +2608,7 @@ Sub FOOTBALL ()
     700 '
     'Pre-snap condition resets
     Call ResetPlayState
+
     afterConv = 0
     deadBall = 0
     flagOnPlay = 0
@@ -2630,11 +2620,16 @@ Sub FOOTBALL ()
 
     Call DISPWEATHER
 
-    If U3 = 9 Then
+    If kickoffDue = 1 Then
         'Quarter End / Pending poss. or Kickoff
-        U3 = 0
+        kickoffDue = 0
         Call CHANGEPOSS
-        Call KickoffLine(applyOnKO, 0)
+        If playContext = 7 Then
+            'Free kick after a safety
+            Call KickoffLine(applyOnKO, 1)
+        Else
+            Call KickoffLine(applyOnKO, 0)
+        End If
         GoTo 340
     End If
 
@@ -2759,7 +2754,7 @@ Sub FOOTBALL ()
                                         ydsAttempted = ydsGained
 
                                         If d100% <= intChance Then
-                                            
+
                                             fleaFlicker = 2
                                             'Intercepted!
                                             GoTo 3552
@@ -3128,8 +3123,6 @@ Sub FOOTBALL ()
 
             Color 0
 
-            'Call TimeoutCalled(P1, periodOver, (playSegment = 4))
-
         End If
 
     Loop While confusion = 1
@@ -3282,8 +3275,9 @@ Sub FOOTBALL ()
                 I1 = qbNumber(P1)
 
                 If IsTouchdown(ydLine + ydsGained) Then
-                    'Touchdown is only worth yards left on the field
-                    ydsGained = ydsToScore
+                    'For stats, gain only counts to goal line
+                    'Play resolution handles TD
+                    ydsGained = 100 - ydLine
                 End If
 
                 'Play results - fumbled snap
@@ -3337,6 +3331,9 @@ Sub FOOTBALL ()
                     End If
 
                     If IsTouchdown(playYdLine!) Then
+                        'For stats, gain only counts to goal line
+                        'Play resolution handles TD
+                        ydsGained = 100 - ydLine
                     End If
 
                 End If
@@ -3357,6 +3354,7 @@ Sub FOOTBALL ()
 
                 'The current play is a kneel
                 kneelPlay = 1
+
                 'The next play won't be a kneel
                 kneelCalled = 0
 
@@ -3443,7 +3441,7 @@ Sub FOOTBALL ()
 
             Call HANDOFF(rbStatus)
 
-            If dLine = 13 Then
+            If dLine = 13 And ydLine >= 94.999 Then
 
                 Call GOALLINE
 
@@ -3479,9 +3477,10 @@ Sub FOOTBALL ()
             End If
 
             If IsTouchdown(ydLine + ydsGained) Then
+                'For stats, gain only counts to goal line
+                'Play resolution handles TD
+                ydsGained = 100 - ydLine
                 Call RunForTD_PBP
-                'Touchdown is only worth yards left on the field
-                ydsGained = ydsToScore
             End If
 
             playYdLine! = ydLine + ydsGained
@@ -3492,30 +3491,27 @@ Sub FOOTBALL ()
 
             pbpString$ = ""
 
-            If Int(Abs(ydsGained)) = 0 Then
+            If IsTouchdown(playYdLine!) Then
+                gainShown = ShownYards%(ydLine, 100 - ydLine)
+                If gainShown < 1 Then gainShown = 1
+            Else
+                gainShown = ShownYards%(ydLine, ydsGained)
+            End If
+
+            If gainShown = 0 Then
                 pbpString$ = "HE WON'T REALLY GAIN MUCH THERE"
             Else
                 'Print / call PBP for actual yardage
-                If ydsGained < 0 Then
+                yardText$ = YardsGainedStr$(Abs(gainShown))
 
-                    pbpString$ = rbacks$(P1, I1) + " LOST " + YardsGainedStr$(ydsGained * -1)
-
+                If gainShown < 0 Then
+                    pbpString$ = rbacks$(P1, I1) + " LOST " + yardText$
                 Else
-
                     Call RUNPBP
-
-                    playYdLine! = ydsGained + ydLine
-
-                    If IsTouchdown(playYdLine!) Then
-                        'Touchdown is only worth yards left on the field
-                        pbpString$ = pbpString$ + " " + YardsGainedStr$(100 - ydLine)
-                    Else
-                        pbpString$ = pbpString$ + " " + YardsGainedStr$(ydsGained)
-                    End If
-
+                    pbpString$ = pbpString$ + " " + yardText$
                 End If
 
-                pbpString$ = pbpString$ + " YARDS"
+                pbpString$ = pbpString$ + YardUnit$(yardText$)
 
             End If
 
@@ -3567,10 +3563,12 @@ Sub FOOTBALL ()
 
             Call Rolld100(sackRoll)
             sackChance = passCovAdj(3, playCall - 8, coverage) + leagRat_GAME(P1, 5) + leagRat_GAME(D, 6) + 1
+            screenSackRoll = Int(Rnd(1) * 1000) + 1
 
             'SACKED
             'Sack chance (based on coverage) + sack ratings
-            If sackRoll < sackChance Then
+            'Screen pass: flat 0.1% (NFL 2022-23: 0.13%); ratings don't matter
+            If (playCall <> 13 And sackRoll < sackChance) Or (playCall = 13 And screenSackRoll = 1) Then
 
                 ' *** SACKED ***
                 'Treated as a run play for penalties
@@ -3623,7 +3621,7 @@ Sub FOOTBALL ()
             Call Rolld100(scrambleRoll)
 
             'Determine chance of QB scramble / run
-            If scrambleRoll <= scrambleChance(GetQBRushPct%(qbacks$(P1, qbNumber(P1)))) Then
+            If playCall <> 13 And scrambleRoll <= scrambleChance(GetQBRushPct%(qbacks$(P1, qbNumber(P1)))) Then
 
                 'QB RUN
                 qbRushAvg! = 0
@@ -3741,55 +3739,46 @@ Sub FOOTBALL ()
                 playType = 1
 
                 If IsTouchdown(playYdLine!) Then
-                    'Touchdown is only worth yards left on the field
-                    displayGain = 100 - ydLine
+                    displayGain = ShownYards%(ydLine, 100 - ydLine)
                 Else
-                    displayGain = ydsGained
+                    displayGain = ShownYards%(ydLine, ydsGained)
                 End If
 
-                If displayGain > 0 Then
-
-                    If Int(Abs(displayGain)) = 0 Then
-                        pbpString$ = pbpString$ + "HE BARELY GETS THERE"
-                    Else
-                        pbpString$ = pbpString$ + " " + YardsGainedStr$(displayGain)
-                        If displayGain = 1 Then
-                            pbpString$ = pbpString$ + " YARD"
-                        Else
-                            pbpString$ = pbpString$ + " YARDS"
-                        End If
-                    End If
-
+                If IsTouchdown(playYdLine!) And displayGain = 0 Then
+                    pbpString$ = "HE BARELY GETS IN!"
+                ElseIf displayGain > 0 Then
+                    yardText$ = YardsGainedStr$(displayGain)
+                    pbpString$ = pbpString$ + " " + yardText$ + YardUnit$(yardText$)
+                ElseIf displayGain = 0 Then
+                    pbpString$ = "HE JUST MAKES IT BACK TO SCRIMMAGE"
                 Else
-
-                    If Int(Abs(displayGain)) = 0 Then
-                        pbpString$ = "HE JUST MAKES IT BACK TO SCRIMMAGE"
+                    yardText$ = YardsGainedStr$(-displayGain)
+                    If playCall <> 17 Then
+                        pbpString$ = pbpString$ + " A LOSS OF " + yardText$ + YardUnit$(yardText$)
                     Else
-                        If playCall <> 17 Then
-                            pbpString$ = pbpString$ + " A LOSS OF " + YardsGainedStr$(-displayGain)
-                        Else
-                            pbpString$ = pbpString$ + " " + YardsGainedStr$(-displayGain)
-                        End If
-                        If -displayGain = 1 Then
-                            pbpString$ = pbpString$ + " YARD"
-                        Else
-                            pbpString$ = pbpString$ + " YARDS"
-                        End If
+                        pbpString$ = pbpString$ + " " + yardText$ + YardUnit$(yardText$)
                     End If
-
                 End If
 
                 Call PBP
 
                 Call MOVEBALL
 
-                If ruleOptType = 0 And ydsGained < 0 Then
-                    'Scramble ends up behind scrimmage
-                    'Counts as sack for statistics
-                    isSack = 1
+                If kneelPlay = 0 Then
+
+                    'A pass that never got off: sack or scramble for statistics
+                    If ruleOptType = 0 Then
+                        'College: no sack without a loss of yardage
+                        'A loss that rounds to 0 is a 0-yard scramble
+                        If displayGain < 0 Then isSack = 1
+                    Else
+                        'Pro: tackled at or behind the line is a sack
+                        If displayGain <= 0 Then isSack = 1
+                    End If
+
                 End If
 
-                'Play results - scramble
+                'Play results - QB sneak / scramble
                 If endZone = 1 Then
 
                     'Skip straight to play results;
@@ -3804,16 +3793,19 @@ Sub FOOTBALL ()
                     End If
 
                     If IsTouchdown(playYdLine!) Then
+                        'For stats, gain only counts to goal line
+                        'Play resolution handles TD
+                        ydsGained = 100 - ydLine
                     End If
 
                 End If
 
                 If fumbPlayType > -1 Then
-                    'Check for fumble - QB sneak / rollout
+                    'Check for fumble - QB sneak / scramble
                     fumbPlayType = 2
                 End If
 
-                'Resolve play - QB scramble
+                'Resolve play - QB sneak / scramble
                 GoTo 3309
 
             Else
@@ -3852,7 +3844,10 @@ Sub FOOTBALL ()
                     'Fatigue: 0-10% bonus
                     fatigueBonus = 0 'CInt((1.0 - fatigueLevel%) * 20
 
-                    If passChance <= expCompPct + passTypeCmpAdj + ballPosCmpAdj + windCmpAdj + fatigueBonus Then
+                    playCompPct! = expCompPct + passTypeCmpAdj + windCmpAdj + fatigueBonus
+                    playCompPct! = playCompPct! * BallPosCmpFactor!
+
+                    If passChance <= playCompPct! Then
                         'Pass completed - play outcome
 
                         'Determine yards based on player's average
@@ -3872,9 +3867,12 @@ Sub FOOTBALL ()
                             I4 = I4 - 1
                         End If
 
-                        If I4 < 11 Then
+                        'Receivers at 11+ Y/C use BlitzYardagePass's long-gain ranges too, wherever
+                        'the pass type has one (row 2 values of 18+ are those settings)
+                        If I4 < 11 Or passCovAdj(2, playCall - 8, coverage) >= 18 Then
+
                             'Determine impact of blitz
-                            Call BLITZ
+                            Call BlitzYardagePass
 
                         Else
 
@@ -3962,7 +3960,8 @@ Sub FOOTBALL ()
                         playYdLine! = ydLine + ydsGained
 
                         If IsTouchdown(playYdLine!) Then
-                            'Touchdown is only worth yards left on the field
+                            'For stats, gain only counts to goal line
+                            'Play resolution handles TD
                             ydsGained = 100 - ydLine
                         End If
 
@@ -3973,10 +3972,16 @@ Sub FOOTBALL ()
                             fleaFlicker = 0
                         End If
 
+                        pbpString$ = ""
+
+                        'Whole-yard gain as the spots show it
+                        gainShown = ShownYards%(ydLine, ydsGained)
+
                         If IsTouchdown(playYdLine!) Then
 
-                            If Int(Abs(ydsGained)) = 0 Then
+                            If gainShown < 1 Then
 
+                                'Scores from inside the 1
                                 If d100% < 50 Then
                                     pbpString$ = "HE"
                                 Else
@@ -4001,52 +4006,70 @@ Sub FOOTBALL ()
 
                                 End Select
 
+                                Call PBP
+
                             Else
 
-                                Call PassYardagePBP(YardsGainedStr$(ydsGained))
+                                Call PassYardagePBP(YardsGainedStr$(gainShown))
 
                             End If
 
                         Else
 
-                            If Int(Abs(ydsGained)) = 0 Then
-
-                                pbpString$ = ""
-
-                                If d100% < 50 Then
-                                    pbpString$ = "HE"
-                                Else
-                                    Call WHICHRECEIVER
-                                End If
+                            If gainShown = 0 Then
 
                                 Call Rolld100(zeroPBP)
 
-                                Select Case zeroPBP
+                                If zeroPBP > 80 Then
 
-                                    Case 1 To 25
-                                        pbpString$ = pbpString$ + " WON'T GET PAST THE LINE OF SCRIMMAGE"
+                                    'Short catch that ends at the line
+                                    pbpString$ = "THAT CATCH BY "
+                                    Call WHICHRECEIVER
 
-                                    Case 26 To 50
-                                        pbpString$ = pbpString$ + " DOESN'T GAIN MUCH"
+                                    If ydsGained > 0 Then
+                                        pbpString$ = pbpString$ + " BARELY GETS HIM OVER THE LINE"
+                                    Else
+                                        pbpString$ = pbpString$ + " JUST GETS HIM BACK TO SCRIMMAGE"
+                                    End If
 
-                                    Case 51 To 75
-                                        pbpString$ = pbpString$ + " COULDN'T ADVANCE THE BALL"
+                                Else
 
-                                    Case 76 To 100
-                                        pbpString$ = pbpString$ + " DOESN'T GET VERY FAR"
-                                End Select
+                                    If d100% < 50 Then
+                                        pbpString$ = "HE"
+                                    Else
+                                        Call WHICHRECEIVER
+                                    End If
+
+                                    Select Case zeroPBP
+
+                                        Case 1 To 20
+                                            pbpString$ = pbpString$ + " WON'T GET PAST THE LINE OF SCRIMMAGE"
+
+                                        Case 21 To 40
+                                            pbpString$ = pbpString$ + " DOESN'T GAIN MUCH"
+
+                                        Case 41 To 60
+                                            pbpString$ = pbpString$ + " COULDN'T ADVANCE THE BALL"
+
+                                        Case 61 To 80
+                                            pbpString$ = pbpString$ + " DOESN'T GET VERY FAR"
+
+                                    End Select
+
+                                End If
 
                                 Call PBP
 
                             Else
 
-                                If ydsGained < 0 Then
+                                If gainShown < 0 Then
                                     'Loss on the play
-                                    Call ReceiverLossPBP(YardsGainedStr$(-ydsGained))
+                                    Call ReceiverLossPBP(YardsGainedStr$(-gainShown))
                                 Else
                                     'Gain on the play
-                                    Call PassYardagePBP(YardsGainedStr$(ydsGained))
+                                    Call PassYardagePBP(YardsGainedStr$(gainShown))
                                 End If
+
                             End If
 
                         End If
@@ -4406,7 +4429,7 @@ Sub FOOTBALL ()
                                     Case 1 To 50:
                                         ydsGained = Int(Rnd(1) * 27)
 
-                                    Case 37 To 90:
+                                    Case 51 To 90:
                                         pbpString$ = "THE PASS FALLS INCOMPLETE"
                                         Call PBP
                                         playSegment = 4
@@ -4473,34 +4496,42 @@ Sub FOOTBALL ()
                             playYdLine! = ydsGained + ydLine
 
                             If IsTouchdown(playYdLine!) Then
-                                'Touchdown is only worth yards left on the field
-                                pbpString$ = pbpString$ + YardsGainedStr$(100 - ydLine) + " YARDS"
+                                gainShown = ShownYards%(ydLine, 100 - ydLine)
+                                If gainShown < 1 Then gainShown = 1
                             Else
-                                pbpString$ = pbpString$ + YardsGainedStr$(ydsGained) + " YARDS"
+                                gainShown = ShownYards%(ydLine, ydsGained)
                             End If
+
+                            Select Case gainShown
+                                Case Is > 0
+                                    yardText$ = YardsGainedStr$(gainShown)
+                                    pbpString$ = pbpString$ + yardText$ + YardUnit$(yardText$)
+                                Case 0
+                                    pbpString$ = pbpString$ + "NO GAIN"
+                                Case Else
+                                    yardText$ = YardsGainedStr$(-gainShown)
+                                    pbpString$ = pbpString$ + "A LOSS OF " + yardText$ + YardUnit$(yardText$)
+                            End Select
+
                             Call PBP
-
-                            If IsSafety(playYdLine!) Then
-                                GoTo 3250
-                            End If
-
-                            If IsTouchdown(playYdLine!) Then
-                            End If
 
                         Else
 
                             playType = 1
-                            Call PuntFakeRunYards(puntDefChoice)
+                            Call PuntFakeRunPlay(puntDefChoice)
 
                             playYdLine! = ydsGained + ydLine
 
-                            If IsSafety(playYdLine!) Then
-                                GoTo 3250
-                            End If
+                        End If
 
-                            If IsTouchdown(playYdLine!) Then
-                            End If
+                        If IsSafety(playYdLine!) Then
+                            GoTo 3250
+                        End If
 
+                        If IsTouchdown(playYdLine!) Then
+                            'For stats, gain only counts to goal line
+                            'Play resolution handles TD
+                            ydsGained = 100 - ydLine
                         End If
 
                         'Resolve play - fake punt
@@ -4834,7 +4865,7 @@ Sub FOOTBALL ()
                             kickPrevLongYds = gameLongPRYds(P1, puntRetIdx)
 
                             'Check for longest return
-                            If ydsGained > gameLongPRYds(P1, puntRetIdx) Then
+                            If ydsGained > kickPrevLongYds Then
                                 gameLongPRTD$(P1, puntRetIdx) = ""
                                 gameLongPRYds(P1, puntRetIdx) = ydsGained
                                 If IsTouchdown(ydLine) Then
@@ -4869,7 +4900,7 @@ Sub FOOTBALL ()
 
                                 'Check for fumble - punt return
                                 fumbPlayType = 4
-                                Call CheckFumble_1(fumbPlayType, ballFumbled)
+                                Call CheckFumble(fumbPlayType, ballFumbled)
 
                                 If ballFumbled = 1 Then
 
@@ -5056,13 +5087,12 @@ Sub FOOTBALL ()
                 Call WINDEX
                 Call CLEARPBP
 
-
                 'Fake Field Goal Was Chosen
                 If fgTypeChoice > 0 Then
 
                     Select Case ydsToFirst
 
-                        Case 1 To 5
+                        Case Is < 6
                             'Short Yardage
                             passFakeSuccess(1) = 55
                             passFakeSuccess(2) = 30
@@ -5072,7 +5102,7 @@ Sub FOOTBALL ()
                             passFakeSuccess(1) = 40
                             passFakeSuccess(2) = 20
 
-                        Case Is >= 16
+                        Case Is > 15
                             'Long Yardage
                             passFakeSuccess(1) = 15
                             passFakeSuccess(2) = 5
@@ -5082,10 +5112,10 @@ Sub FOOTBALL ()
                     ' *** FAKE FIELD GOAL ***
                     If fgDefChoice = 2 Then
 
+                        'Defense is set for a fake
+                        'Give the offense a chance to change its mind
                         pbpString$ = gameTeams$(D) + " IS IN FIELD GOAL SAFE SET...FAKE FIELD GOAL? (Y/N)"
                         Call PBP
-
-                    Else
 
                         Do
                             I$ = GetKeyPress$
@@ -5105,7 +5135,7 @@ Sub FOOTBALL ()
                         ' *** FAKE W/RUN ***
                         playType = 1
 
-                        Call FGFakeRunYards(fgDefChoice)
+                        Call FGFakeRunPlay(fgDefChoice)
 
                         playYdLine! = ydsGained + ydLine
 
@@ -5122,6 +5152,9 @@ Sub FOOTBALL ()
                             End If
 
                             If IsTouchdown(playYdLine!) Then
+                                'For stats, gain only counts to goal line
+                                'Play resolution handles TD
+                                ydsGained = 100 - ydLine
                             End If
 
                         End If
@@ -5228,19 +5261,33 @@ Sub FOOTBALL ()
 
                             If passIncomplete <> 1 Then
 
-                                pbpString$ = "PASS IS COMPLETE FOR"
+                                pbpString$ = "PASS IS COMPLETE FOR "
 
                                 playYdLine! = ydsGained + ydLine
 
+                                'Whole-yard gain as the spots show it
                                 If IsTouchdown(playYdLine!) Then
                                     'Touchdown is only worth yards left on the field
-                                    pbpString$ = pbpString$ + YardsGainedStr$(100 - ydLine) + " YARDS"
+                                    '(a score from inside the 1 counts as 1 yard)
+                                    gainShown = ShownYards%(ydLine, 100 - ydLine)
+                                    If gainShown < 1 Then gainShown = 1
                                 Else
-                                    pbpString$ = pbpString$ + YardsGainedStr$(ydsGained) + " YARDS"
+                                    gainShown = ShownYards%(ydLine, ydsGained)
                                 End If
 
-                                Call PBP
+                                Select Case gainShown
+                                    Case Is > 0
+                                        yardText$ = YardsGainedStr$(gainShown)
+                                        pbpString$ = pbpString$ + yardText$ + YardUnit$(yardText$)
+                                    Case 0
+                                        pbpString$ = pbpString$ + "NO GAIN"
+                                    Case Else
+                                        yardText$ = YardsGainedStr$(-gainShown)
+                                        pbpString$ = pbpString$ + "A LOSS OF " + yardText$ + YardUnit$(yardText$)
+                                End Select
 
+                                Call PBP
+                                
                                 'Play results - FG Fake Pass
                                 If endZone = 1 Then
 
@@ -5256,6 +5303,9 @@ Sub FOOTBALL ()
                                     End If
 
                                     If IsTouchdown(playYdLine!) Then
+                                        'For stats, gain only counts to goal line
+                                        'Play resolution handles TD
+                                        ydsGained = 100 - ydLine
                                     End If
 
                                 End If
@@ -5636,7 +5686,7 @@ Sub FOOTBALL ()
                                     Call CheckGameClock
                                     If gameClock! = 0 Then
                                         'End of quarter
-                                        U3 = 9
+                                        kickoffDue = 1
                                         GoTo 3360
                                     End If
 
@@ -6123,6 +6173,7 @@ Sub FOOTBALL ()
         Call TouchdownPBP
     End If
 
+
     'This is for tracking regular plays
     'It gets checked later even during
     'returns and other calls
@@ -6155,9 +6206,7 @@ Sub FOOTBALL ()
             penaltyString$ = pbpString$
 
             If penaltyYds! < 0 Then
-
                 Call ScoreUndonePBP
-
             End If
 
         End If
@@ -6180,6 +6229,14 @@ Sub FOOTBALL ()
         GoTo HANDLEPENALTY
     End If
 
+    'Charge time for the scoring play; the clock stops on the score
+    '(a TD wiped out by a penalty is charged later)
+    '(kick returns and blocked kicks charge time before arriving)
+    'If playContext <> 3 And playContext <> 4 And playContext <> 6 Then
+    'Call AddPossessionTime(P1, 4, 7)
+    'Call CheckGameClock
+    'End If
+
     'Update box score
     Call SCOREUPD
 
@@ -6199,6 +6256,22 @@ Sub FOOTBALL ()
         'WFL; Touchdowns worth 7
         score(P1, quarter) = score(P1, quarter) + 7
         score(P1, 0) = score(P1, 0) + 7
+    End If
+
+    'Credit first downs for a TD from scrimmage plays
+    'NFL: always | NCAA: only when the series wasn't goal to go
+    '(NCAA Football Statisticians' Manual, Section 1, Articles 1 and 3)
+    If playContext = 1 Or playContext = 2 Or playContext = 9 Then
+        If ruleOptType > 0 Or snapYdsToFirst! < (100 - ydLine) - YDS_TOLERANCE! Then
+            gameStatsTeam(P1, 0) = gameStatsTeam(P1, 0) + 1
+        End If
+    End If
+
+    'Award a first down
+    If (playType = 1 Or playType = 2) And _
+        ruleOptType > 0 Or (ruleOptType = 0 And (100 - ydLine > 10)) Then
+        'First down on touchdown only awarded for NFL, or College outside the 10
+        gameStatsTeam(D, 0) = gameStatsTeam(D, 0) + 1
     End If
 
     Call SETSCREEN
@@ -6486,7 +6559,7 @@ Sub FOOTBALL ()
                     (ruleOptType = 0 And (ruleOptColl >= 6 Or (ruleOptColl = 5 And teamYears(impactTeam) >= 1988))) Then
                     convState = -2
                     Call Turnover_PAT
-                    U3 = 9
+                    kickoffDue = 1
                     GoTo CheckPoss_OT
                 End If
 
@@ -6564,21 +6637,13 @@ Sub FOOTBALL ()
     Call CHANGEPOSS
     Call StatusBoard
 
-    U3 = 9
-    playSegment = 4
-
+    kickoffDue = 1
+    playSegment = 5
     ydsToFirst = 10
 
     GoSub 3900
 
-    U3 = 0
-
-    'Award a first down
-    If (playType = 1 Or playType = 2) And _
-        ruleOptType > 0 Or (ruleOptType = 0 And (100 - ydLine > 10)) Then
-        'First down on touchdown only awarded for NFL, or College outside the 10
-        gameStatsTeam(D, 0) = gameStatsTeam(D, 0) + 1
-    End If
+    kickoffDue = 0
 
     'Lineup the kickoff
     Call KickoffLine(applyOnKO, 0)
@@ -6642,14 +6707,12 @@ Sub FOOTBALL ()
     'update the screen / status board
     Call CHANGEPOSS
 
-    'I6 = 99
-
-    U3 = 9
-    GoSub 3900
-    U3 = 0
-
     pbpString$ = "S A F E T Y  !!!"
     Call PBP
+
+    kickoffDue = 1
+    GoSub 3900
+    kickoffDue = 0
 
     Call SETSCREEN
 
@@ -6750,7 +6813,6 @@ Sub FOOTBALL ()
             If (penaltyRoll >= 80 And penaltyRoll <= 84) Then penaltyRoll = 85
         End If
 
-        '-- TESTING --
         'If fumble recovery was behind scrimmage,
         'spot the ball at scrimmage for penalty enforcement
         'If ballFumbled = 1 Then
@@ -6917,7 +6979,11 @@ Sub FOOTBALL ()
 
         Call AppendPenaltyYards(autoFirst)
 
-        playSegment = 6
+        'A touchdown keeps the play's own segment, so HANDLEPENALTY can
+        'still tell a completed pass (below 4) from an incomplete one
+        If Not IsTouchdown(playYdLine!) Then
+            playSegment = 6
+        End If
 
         GoTo HANDLEPENALTY
 
@@ -6926,8 +6992,7 @@ Sub FOOTBALL ()
         'NO PERSONAL FOUL
         If IsTouchdown(playYdLine!) Then
 
-            'Scoring play with no penalties
-            'up to this point
+            'Scoring play with no penalties to this point
             GoTo 3200
 
         Else
@@ -7012,7 +7077,7 @@ Sub FOOTBALL ()
                 Case 17 + teamRat_GAME(P1, 0) To 25 + teamRat_GAME(P1, 0)
                     If teamYears(impactTeam) >= 1940 Then
                         pbpString$ = "*** PENALTY - OFF - ILLEGAL BLOCK"
-                        penaltyYds! = -15
+                        penaltyYds! = GetIllBlockPenYds%
                         isIllBlock = 1
                     Else
                         pbpString$ = "*** PENALTY - OFF - ILLEGAL MOTION"
@@ -7076,7 +7141,7 @@ Sub FOOTBALL ()
                 Case 18 + teamRat_GAME(P1, 0) To 21 + teamRat_GAME(P1, 0)
                     If teamYears(impactTeam) >= 1940 Then
                         pbpString$ = "*** PENALTY - OFF - ILLEGAL BLOCK"
-                        penaltyYds! = -15
+                        penaltyYds! = GetIllBlockPenYds%
                         isIllBlock = 1
                     Else
                         pbpString$ = "*** PENALTY - OFF - ILLEGAL MOTION"
@@ -7187,7 +7252,7 @@ Sub FOOTBALL ()
                 Call PBP
             End If
 
-            pbpString$ = "LOOKS LIKE THE REFS ARE SPOTTING IT AT AT THE" + YardLineStr$(ydLine)
+            pbpString$ = "LOOKS LIKE THE REFS ARE SPOTTING IT AT THE" + YardLineStr$(ydLine)
             Call PBP
 
             'Restore original penalty description
@@ -7209,7 +7274,7 @@ Sub FOOTBALL ()
         'Check for fumble - scrimmage play
         savedYdLine! = ydLine
         ydLine = evalYdLine!
-        Call CheckFumble_1(fumbPlayType, ballFumbled)
+        Call CheckFumble(fumbPlayType, ballFumbled)
 
         If ballFumbled = 1 Then
             'Save the foul information
@@ -7333,7 +7398,8 @@ Sub FOOTBALL ()
     Else
 
         'Rushing / Passing TD
-        If tdPenalty = 1 And (ruleOptType > 0 Or (ruleOptType = 0 And perFoulCall = 1)) And scorePenaltyType <= 2 Then
+        If tdPenalty = 1 And penaltyYds! >= 15 And (ruleOptType > 0 Or (ruleOptType = 0 And perFoulCall = 1)) And scorePenaltyType <= 2 Then
+
             Call PBP
 
             tdPenalty = 0
@@ -7363,9 +7429,9 @@ Sub FOOTBALL ()
             Call PenaltyChoice(penAccepted, autoFirst, scorePenaltyType)
 
             If IsTouchdown(playYdLine!) And penAccepted = 0 Then
-                'Acknowledge the touchdown
-                '  This should only be reached for NCAA fouls
-                '  which are not Personal Fouls
+                'Penalty declined: the touchdown stands
+                'It was already announced before the penalty decision
+                pendingScore = 1
                 GoTo 3200
             End If
 
@@ -7920,6 +7986,12 @@ Sub FOOTBALL ()
 
             scorePenaltyType = 0
 
+            'Touchdown stands; it was already announced before the penalty decision
+            pendingScore = 1
+
+            pbpString$ = "THE TOUCHDOWN WILL STAND!"
+            Call PBP
+
             'Touchdown stands
             GoTo 3200
 
@@ -7949,6 +8021,13 @@ Sub FOOTBALL ()
 
             If playResultTD = 1 Then
                 pendingFlag = 0
+
+                'Touchdown was already announced before the flag was decided
+                pendingScore = 1
+
+                pbpString$ = "THE TOUCHDOWN WILL STAND!"
+                Call PBP
+
                 GoTo 3200
             End If
 
@@ -8091,7 +8170,7 @@ Sub FOOTBALL ()
 
     If quarter = 3 Or quarter >= 5 Then
         'End of half = new possession
-        U3 = 0
+        kickoffDue = 0
     End If
 
     'Crosswind 10-30% chance
@@ -8253,72 +8332,56 @@ Sub FOOTBALL ()
                         currDown = 1
                         ydsToFirst = 10
 
-                        'If nobody has had the ball yet
-                        If quarter = 5 And (nbrPossOT(0) = 0 And nbrPossOT(1) = 0) Then
+                        'A new overtime period starts when neither team has had the ball
+                        '(start of overtime) or both have (end of the previous period)
+                        If nbrPossOT(0) = nbrPossOT(1) Then
 
+                            If nbrPossOT(0) = 1 Then
+                                'Next overtime period
+                                quarter = quarter + 1
+                            Else
+                                'Start of overtime: the only coin toss
+                                Call CoinToss
+                            End If
+
+                            'One timeout per team each overtime period
                             timeouts(0) = 1
                             timeouts(1) = 1
+                            Call StatusBoard
 
-                            Call CoinToss
-
-                            If IsOffensePC Then
-
-                                otChoice = 2
-
-                            Else
-
-                                Call OPTIONBOX(9)
-                                Print gameTeams$(winTeam); " DO YOU ELECT TO:"
-                                Locate 12, 14
-                                Locate , 14: Print "1 - ATTACK"
-                                Locate , 14: Print "2 - DEFEND"
-
-                                Do
-                                    I$ = GetKeyPress$
-                                    otChoice = Val(I$)
-                                Loop Until otChoice >= 1 And otChoice <= 2
-
-                                Screen , , 0, 0
-
-                            End If
-
-                            'If defend was chosen
-                            If otChoice = 2 Then
-                                'Opposite team is on OFF
-                                P1 = 1 - winTeam
-                            Else
-                                '
-                                P1 = winTeam
-                            End If
-
-                            D = 1 - P1
-
-                        End If
-
-                        'Overtime periods are defined by each team having possession
-                        If nbrPossOT(0) = 1 And nbrPossOT(1) = 1 Then
-                            quarter = quarter + 1
-                        End If
-
-                        If (nbrPossOT(0) = 0 And nbrPossOT(1) = 0) Or (nbrPossOT(0) = 1 And nbrPossOT(1) = 1) Then
+                            'Choices for this period: who attacks first and which end
+                            Call OTPeriodChoices
 
                             Erase nbrPossOT
                             nbrPossOT(P1) = 1
 
                         ElseIf nbrPossOT(0) = 1 Then
 
+                            'Second possession of the period
                             nbrPossOT(1) = 1
                             P1 = 1
                             D = 0
                             If score(P1, 0) > score(D, 0) Then 3364
 
-                        ElseIf nbrPossOT(1) = 1 Then
+                        Else
 
+                            'Second possession of the period
                             nbrPossOT(0) = 1
                             P1 = 0
                             D = 1
                             If score(P1, 0) > score(D, 0) Then 3364
 
+                        End If
+
+                        'Both possessions in a period attack the same end, so the wind
+                        'favors whichever team is on offense (downwind end) or defense
+                        '(upwind end); a crosswind stays a crosswind
+                        If climate(0) <> 2 Then
+                            If otEndDir = windScreenDir Then
+                                climate(0) = P1
+                            Else
+                                climate(0) = D
+                            End If
                         End If
 
                         Call SETSCREEN
@@ -8481,7 +8544,6 @@ Sub FOOTBALL ()
                         If overtimeOpt = 8 And (quarter Mod 4 = 3) Then
 
                             'Modified Sudden Death
-                            Call CHANGEPOSS
                             Call HALFSTART
                             Call SETSCREEN
                             GoTo 340
@@ -8729,8 +8791,10 @@ Sub FOOTBALL ()
                         Call ApplyClockRunoff
                         skipRunoff = 1
                     Else
-                        If playSegment = 0 Then
-                            'Running-clock play
+                        If playSegment <= 3 Then
+                            'Play time: running-clock plays, and plays
+                            'where the clock stops briefly (a college first down)
+                            'or the offense hurries afterward
                             playTimeCharged! = Int(Rnd(1) * 4) + 4
                             gameClock! = gameClock! - playTimeCharged!
                             timePoss(P1) = timePoss(P1) + playTimeCharged!
@@ -8748,7 +8812,7 @@ Sub FOOTBALL ()
 
                 If afterConv = 0 Then
                     choice = 1
-                    Call TwoMinMenu(choice)
+                    Call TwoMinDecision(choice)
                 Else
                     choice = 0
                 End If
@@ -9042,8 +9106,12 @@ Sub FOOTBALL ()
     If (isOT = 1 And nbrPossOT(D) = 1 And overtimeOpt >= 3 And overtimeOpt <= 5) Or (quarter >= 7 And overtimeOpt = 4) Or (quarter >= 6 And overtimeOpt = 5) Or (isOT = 1 And overtimeOpt = 8) Then
         GoTo 3364
     Else
-        Call KickoffLine(applyOnKO, 0)
-        GoTo 340
+
+        'Same finish as a kicked try
+        'subtract the score's play time
+        'and then move to the kickoff
+        GoTo PostConversion
+
     End If
 
     '----- NOODLE -----
@@ -9245,7 +9313,7 @@ Sub FOOTBALL ()
             'Check for fumble - interception
             fumbPlayType = 5
 
-            Call CheckFumble_1(fumbPlayType, ballFumbled)
+            Call CheckFumble(fumbPlayType, ballFumbled)
 
             If ballFumbled = 1 Then
                 Call FumblePBP
@@ -9287,7 +9355,7 @@ Sub FOOTBALL ()
                 pbpString$ = "*** PENALTY - " + gameTeams$(P1) + " - ILLEGAL BLOCK"
                 'In this case the OFF is the team returning the interception
                 'The penalty should push them back, not benefit them
-                penaltyYds! = -10
+                penaltyYds! = GetIllBlockPenYds
                 Call AppendPenaltyYards(0)
                 intRetPenalty = 1
                 autoFirst = 1
@@ -9754,7 +9822,7 @@ End Sub
 
 
 '----------------------------------------
-'         BallPosition Subroutine
+'      AppendPenaltyYards Subroutine
 '----------------------------------------
 'This routine tacks the penalty yardage
 'on to the end of a penalty call. It is
@@ -9830,10 +9898,19 @@ End Sub
 ' that is up for the Offense
 Sub DownDescription
 
-    pbpString$ = "IT'S " + downDesc$(currDown) + " DOWN"
+    pbpString$ = "IT'S " + downDesc$(currDown) + " DOWN AND "
 
-    If ydsToFirst >= 1 Then
-        pbpString$ = pbpString$ + " AND" + Str$(RoundHalfUp%(ydsToFirst))
+    If ydLine + ydsToFirst >= 100 - YDS_TOLERANCE! Then
+        'Line to gain is the goal line
+        pbpString$ = pbpString$ + "GOAL"
+    Else
+        'Distance as the spots show it
+        distShown = ShownYards%(ydLine, ydsToFirst)
+        If distShown < 1 Then
+            pbpString$ = pbpString$ + "INCHES"
+        Else
+            pbpString$ = pbpString$ + LTrim$(Str$(distShown))
+        End If
     End If
 
     pbpString$ = pbpString$ + " FOR " + gameTeams$(P1)
@@ -10970,271 +11047,6 @@ Sub YARDLINE ()
 
 End Sub
 
-'----------------------------------------
-'      GetOffHoldingPenYds% Function
-'----------------------------------------
-'This function returns the number of yards
-'a holding penalty is worth. Several diff.
-'scenarios are taken into account, and all
-'apply regardless of the context of the call.
-'DEFAULTS to using negative (-) values since
-'the majority of calls are against the OFF.
-Function GetOffHoldingPenYds%
-
-    'WFL Rules
-    If ruleOptType = 4 Then
-        GetOffHoldingPenYds% = -10
-    Else
-        'Pro Rules before 1974 | College Rules before 1981
-        If (ruleOptType > 0 And ruleOptPro <= 1) Or (ruleOptType = 0 And ruleOptColl <= 1) Then
-            GetOffHoldingPenYds% = -15
-        Else
-            GetOffHoldingPenYds% = -10
-        End If
-
-    End If
-
-End Function
-
-
-'----------------------------------------
-'        GetRushYardage Subroutine
-'----------------------------------------
-'This subroutine calculates the yards
-'that would be gained on a rushing play.
-'Several modifiers are used to return
-'results on a bell curve, and account
-'for each rusher's actual effectiveness.
-Function GetRushYardage%
-
-    Dim adjBrkawayChance, breakawayRoll
-    Dim mainRoll, modRoll, playYds, tierRoll
-
-    Call Rolld100(mainRoll)
-    Call Rolld100(breakawayRoll)
-    Call Rolld100(tierRoll)
-    Call Rolld100(modRoll)
-
-    'Adjust rush yds for Def Formation
-    Select Case rushEra
-
-        Case 0
-            rushBase = rushBase + defYdAdj(playCall, dLine)
-
-        Case 1
-            rushBase = rushBase + defYdAdjEraA(playCall, dLine)
-
-        Case 2
-            rushBase = rushBase + defYdAdjEraB(playCall, dLine)
-
-    End Select
-
-    overuseAdj = 0
-
-    '  Rush Att + Pass Att
-    If gameStatsTeam(P1, 1) + gameStatsTeam(P1, 3) <> 0 Then
-        'If rush % > team average
-        If (gameStatsTeam(P1, 1) / (gameStatsTeam(P1, 1) + gameStatsTeam(P1, 3))) > (leagRat_GAME(P1, 7) / 100) And _
-            teamAverages(P1, 0) - (leagRat_GAME(D, 0) * .3) > 4.5 And _
-            (leagRat_GAME(D, 0) * .3) > 4.5 And _
-            leagRat_GAME(P1, 7) < 50 Then
-            overuseAdj = CInt(((teamAverages(P1, 0) - 3.6) / .3)) * -1
-        End If
-    End If
-
-    rushBase = rushBase + overuseAdj
-
-    'Home Field Advantage - Rushing Yds
-    If P1 = gameLoc Then
-        'Home: +0.3
-        rushBase = rushBase + 1
-    Else
-        'Away (not Neutral): -0.3
-        If gameLoc <> 2 Then rushBase = rushBase - 1
-    End If
-
-    If rushBase < 1 Then rushBase = 1
-
-    'rushBase = 1 to 38
-    If rushBase <= 38 Then
-
-        If (((playCall <= 2 Or playCall >= 6) And (dLine = 7 Or dLine = 8)) Or ((playCall = 3 Or playCall = 4) And (dLine = 9 Or dLine = 10))) Then
-
-            ' *** STUNTS ***
-            Call Rolld100(mainRoll)
-
-            Select Case rushBase
-
-                Case Is <= 15
-                    Select Case mainRoll
-                        Case 1 To 15:
-                            playYds = Int(Rnd(1) * 3) - 2
-                        Case 16 To 60:
-                            playYds = Int(Rnd(1) * 2) + 1
-                        Case 61 To 100:
-                            playYds = Int(Rnd(1) * (rushBase * 2.13)) + 1
-                    End Select
-
-                Case 16, 17
-                    Select Case mainRoll
-                        Case 1 To 10:
-                            playYds = Int(Rnd(1) * 3) - 2
-                        Case 11 To 50:
-                            playYds = Int(Rnd(1) * 2) + 1
-                        Case 51 To 100:
-                            playYds = Int(Rnd(1) * (rushBase * 1.73)) + 1
-                    End Select
-
-                Case 18, 19
-                    Select Case mainRoll
-                        Case 1 To 10:
-                            playYds = Int(Rnd(1) * 3) - 2
-                        Case 11 To 40:
-                            playYds = Int(Rnd(1) * 2) + 1
-                        Case 41 To 100:
-                            playYds = Int(Rnd(1) * (rushBase * 1.5)) + 1
-                    End Select
-
-                Case 20, 21
-                    Select Case mainRoll
-                        Case 1 To 5:
-                            playYds = Int(Rnd(1) * 3) - 2
-                        Case 6 To 30:
-                            playYds = Int(Rnd(1) * 2) + 1
-                        Case 31 To 100:
-                            playYds = Int(Rnd(1) * (rushBase * 1.3)) + 1
-                    End Select
-
-                Case Is >= 22
-                    Select Case mainRoll
-                        Case 1 To 5:
-                            playYds = Int(Rnd(1) * 3) - 2
-                        Case 6 To 20:
-                            playYds = Int(Rnd(1) * 2) + 1
-                        Case 21 To 100:
-                            playYds = Int(Rnd(1) * (rushBase * 1.2)) + 1
-                    End Select
-
-            End Select
-
-            GetRushYardage% = ydsGained
-            Exit Function
-
-        End If
-
-        Call Rolld100(mainRoll)
-
-        If ((playCall <= 2 Or playCall >= 6) And mainRoll <= 50 And (coverage = 7 Or coverage = 9)) Or _
-           ((playCall >= 3 And playCall <= 5) And (coverage = 8 And mainRoll <= 50) Or coverage = 10) Or _
-           coverage = 11 Then
-
-            Call BLITZ2
-
-        Else
-
-            If rushBase > 17 Then
-
-                playYds = Int(Rnd(1) * 48) + 1
-
-                Select Case playYds
-
-                    Case 1 To 44
-                        playYds = (Int(Rnd(1) * 11) - 1) - (((18 - rushBase) * 2) / 10)
-
-                    Case 45
-                        playYds = Int(Rnd(1) * 2 * rushBase) + 1
-
-                    Case 46 To 47
-                        playYds = Int(Rnd(1) * rushBase) + 1
-
-                    Case 48
-                        playYds = Int(Rnd(1) * 5 * rushBase) + 1
-
-                End Select
-
-            Else
-
-                baseBrkawayChance = 10
-
-                '-- FATIGUE NOT IMPLEMENTED
-                'Increase chance based on defensive fatigue
-                fatigueBonus = 0
-                'fatigueBonus = CInt((1.0 - fatigueLevel%) * chanceScale)
-
-                adjBrkawayChance = baseBrkawayChance + fatigueBonus
-
-                If d100% > (100 - Int(Rnd(1) * adjBrkawayChance)) Then
-
-                    ' *** BREAKAWAY ***
-                    'Chance of breakaway based on rusher's avg / skill
-                    If d100% <= 50 Then
-                        'Smaller yardage intervals
-                        playYds = Int(Rnd(1) * brkawayYds(rushBase, 1)) + brkawayYds(rushBase, 2)
-                    Else
-                        'Bigger bgains
-                        playYds = Int(Rnd(1) * brkawayYds(rushBase, 3)) + brkawayYds(rushBase, 4)
-                    End If
-
-                Else
-
-                    If playCall = 4 Or playCall = 5 Then
-                        'Sweep / Option
-                        I5 = 1
-                    Else
-                        I5 = 0
-                    End If
-
-                    Call Rolld100(runRoll)
-
-                    'Find index for assigning yardage
-                    I6 = 0
-                    Do Until I6 > 13 Or runRoll <= stdRunYds(I5, I6)
-                        I6 = I6 + 1
-                    Loop
-
-                    ' Safeguard in case d100% exceeds the maximum cumulative value in the row
-                    If I6 > 14 Then I6 = 14
-
-                    ' Map the final index to yards gained
-                    playYds = I6 - 5
-
-                    'Adjust gain based on rusher's avg / skill
-                    If d100% <= rushModifier(0, rushBase) Then
-                        playYds = playYds + rushModifier(1, rushBase)
-                    End If
-
-                End If
-
-            End If
-
-        End If 'Done checking coverage
-
-    Else
-        'rushBase = 39 +
-        playYds = Int(Rnd(1) * 48) + 1
-
-        Select Case playYds
-
-            Case 1 To 44
-                playYds = (Int(Rnd(1) * 11) - 1) - (((18 - rushBase) * 2) / 10)
-
-            Case 45
-                playYds = Int(Rnd(1) * 2 * rushBase) + 1
-
-            Case 46 To 47
-                playYds = Int(Rnd(1) * rushBase) + 1
-
-            Case 48
-                playYds = Int(Rnd(1) * 5 * rushBase) + 1
-
-        End Select
-
-    End If
-
-    GetRushYardage = playYds
-
-End Function
-
 
 '----------------------------------------
 '       GetValidRunner Subroutine
@@ -11362,8 +11174,8 @@ Sub GOALLINE ()
 
         Select Case ydLine
 
-            Case 94.999 To 95.998
-
+            'Start at 94.999
+            Case Is < 95.999
                 Select Case RN6
                     Case 1 To 14: ydsGained = 6
                     Case 15 To 17: ydsGained = 4
@@ -11377,8 +11189,7 @@ Sub GOALLINE ()
                     Case 99 To 100: ydsGained = -4
                 End Select
 
-            Case 95.999 To 96.998
-
+            Case Is < 96.999
                 Select Case RN6
                     Case 1 To 29: ydsGained = 5
                     Case 30 To 31: ydsGained = 3
@@ -11392,8 +11203,7 @@ Sub GOALLINE ()
                     Case 98 To 100: ydsGained = -5
                 End Select
 
-            Case 96.999 To 97.998
-
+            Case Is < 97.999
                 Select Case RN6
                     Case 1 To 24: ydsGained = 4
                     Case 25 To 28: ydsGained = 2
@@ -11404,8 +11214,7 @@ Sub GOALLINE ()
                     Case 94 To 100: ydsGained = -4
                 End Select
 
-            Case 97.999 To 98.998
-
+            Case Is < 98.999
                 Select Case RN6
                     Case 1 To 43: ydsGained = 3
                     Case 44 To 65: ydsGained = 1
@@ -11415,7 +11224,7 @@ Sub GOALLINE ()
                     Case 95 To 100: ydsGained = -4
                 End Select
 
-            Case Is >= 98.999
+            Case Else
                 Select Case RN6
                     Case 1 To 57: ydsGained = 2
                     Case 58 To 74: ydsGained = 0
@@ -11432,8 +11241,8 @@ Sub GOALLINE ()
         'an explicit goal line defense
         Select Case ydLine
 
-            Case 94.999 To 95.998
-
+            'Start at 94.999
+            Case Is < 95.999
                 Select Case RN6
                     Case 1 To 17: ydsGained = 6
                     Case 18 To 22: ydsGained = 4
@@ -11444,8 +11253,7 @@ Sub GOALLINE ()
                     Case 94 To 100: ydsGained = -1
                 End Select
 
-            Case 95.999 To 96.998
-
+            Case Is < 96.999
                 Select Case RN6
                     Case 1 To 26: ydsGained = 5
                     Case 27 To 29: ydsGained = 3
@@ -11455,8 +11263,7 @@ Sub GOALLINE ()
                     Case 95 To 100: ydsGained = -1
                 End Select
 
-            Case 96.999 To 97.998
-
+            Case Is < 97.999
                 Select Case RN6
                     Case 1 To 27: ydsGained = 4
                     Case 28 To 32: ydsGained = 2
@@ -11465,8 +11272,7 @@ Sub GOALLINE ()
                     Case 99 To 100: ydsGained = -1
                 End Select
 
-            Case 97.999 To 98.998
-
+            Case Is < 98.999
                 Select Case RN6
                     Case 1 To 46: ydsGained = 3
                     Case 47 To 72: ydsGained = 1
@@ -11474,8 +11280,7 @@ Sub GOALLINE ()
                     Case 92 To 100: ydsGained = -1
                 End Select
 
-            Case Is >= 98.999
-
+            Case Else
                 Select Case RN6
                     Case 1 To 61: ydsGained = 2
                     Case 62 To 96: ydsGained = 0
@@ -11489,10 +11294,8 @@ Sub GOALLINE ()
     Call Rolld100(RN7)
 
     If rushBase <= 30 Then
-        'Added this to avoid scenarios
-        'where the rushing average from
-        'OTHERS was negative, therefore
-        'leading to a negative index
+        'Added this to avoid scenarios where the rushing average from
+        'OTHERS was negative, therefore leading to a negative index
         If rushBase <= 0 Then
             rushBase = 1
         End If
@@ -11759,6 +11562,112 @@ End Sub
 
 
 '----------------------------------------
+'        OTPeriodChoices Subroutine
+'----------------------------------------
+'College overtime, before each period:
+'   one team chooses to attack, defend,
+'   or pick the end of the field; the other
+'   team takes the remaining option.
+'First choice:
+'   toss winner in the 1st, 3rd, 5th... overtime (quarter 5, 7, 9),
+'   toss loser in the 2nd, 4th... (no new coin toss).
+'Both possessions in the period attack the chosen end (otEndDir).
+Sub OTPeriodChoices ()
+
+    Shared winTeam
+
+    Dim chooser, endTeam, sideTeam, firstChoice, endChoice, sideChoice
+
+    If quarter Mod 2 = 1 Then
+        chooser = winTeam
+    Else
+        chooser = 1 - winTeam
+    End If
+
+    'Chooser: 1 = attack first, 2 = defend first, 3 = choose the end
+    If (playerMode = 1 And compTeam = chooser) Or playerMode = 2 Then
+        firstChoice = 2
+    Else
+        Call OPTIONBOX(9)
+        Print gameTeams$(chooser); " DO YOU ELECT TO:"
+        Locate 12, 14
+        Locate , 14: Print "1 - ATTACK"
+        Locate , 14: Print "2 - DEFEND"
+        Locate , 14: Print "3 - CHOOSE THE END OF THE FIELD"
+
+        Do
+            I$ = GetKeyPress$
+            firstChoice = Val(I$)
+        Loop Until firstChoice >= 1 And firstChoice <= 3
+
+        Screen , , 0, 0
+    End If
+
+    If firstChoice = 3 Then
+        endTeam = chooser
+        sideTeam = 1 - chooser
+    Else
+        endTeam = 1 - chooser
+        sideTeam = chooser
+        sideChoice = firstChoice
+    End If
+
+    'End of the field: 1 = offenses attack with the wind, 2 = into the wind
+    If (playerMode = 1 And compTeam = endTeam) Or playerMode = 2 Then
+        endChoice = 1
+    Else
+        Call OPTIONBOX(7)
+        Print gameTeams$(endTeam); " DO YOU ELECT TO:"
+        Locate 12, 14
+        Locate , 14: Print "1 - BOTH TEAMS WITH WIND"
+        Locate , 14: Print "2 - BOTH TEAMS AGAINST WIND"
+
+        Do
+            I$ = GetKeyPress$
+            endChoice = Val(I$)
+        Loop Until endChoice >= 1 And endChoice <= 2
+
+        Screen , , 0, 0
+    End If
+
+    If endChoice = 1 Then
+        otEndDir = windScreenDir
+    Else
+        otEndDir = 1 - windScreenDir
+    End If
+
+    'If the chooser took the end, the other team picks attack or defend
+    If firstChoice = 3 Then
+        If (playerMode = 1 And compTeam = sideTeam) Or playerMode = 2 Then
+            sideChoice = 2
+        Else
+            Call OPTIONBOX(7)
+            Print gameTeams$(sideTeam); " DO YOU ELECT TO:"
+            Locate 12, 14
+            Locate , 14: Print "1 - ATTACK"
+            Locate , 14: Print "2 - DEFEND"
+
+            Do
+                I$ = GetKeyPress$
+                sideChoice = Val(I$)
+            Loop Until sideChoice >= 1 And sideChoice <= 2
+
+            Screen , , 0, 0
+        End If
+    End If
+
+    'Offense for the first possession of the period
+    If sideChoice = 1 Then
+        P1 = sideTeam
+    Else
+        P1 = 1 - sideTeam
+    End If
+    D = 1 - P1
+
+End Sub
+
+
+'----------------------------------------
 '        DecideFGBlock Subroutine
 '----------------------------------------
 'Uses a weighted scoring system to check
@@ -11932,35 +11841,88 @@ End Sub
 '----------------------------------------
 'This subroutine develops the Play-by-play
 'text string for an incomplete pass.
+'Cause of the incompletion is weighted by NFL charting data
+'(FTN 2022-23 incompletions: drop / defensed / throwaway / other)
 Sub INCOMPLETE ()
+
+    Select Case playCall
+
+        Case 12, 15
+            'Long passes: 5 / 25 / 6 / 64
+            dropCut = 5
+            defCut = 30
+            throwCut = 36
+
+        Case 13
+            'Screen: 21 / 26 / 18 / 35
+            dropCut = 21
+            defCut = 47
+            throwCut = 65
+
+        Case Else
+            'Other passes: 13 / 31 / 13 / 43
+            dropCut = 13
+            defCut = 44
+            throwCut = 57
+
+    End Select
 
     Call Rolld100(RN1)
 
     Select Case RN1
 
-        Case 1 To 10
-            ' ***PASS BROKEN UP ***
+        Case Is <= dropCut
+            ' *** DROPPED ***
             Call QBTHROW
 
-            RN1 = Int(Rnd(1) * 6) + 1
+            RN2 = Int(Rnd(1) * 10) + 1
 
-            Select Case RN1
+            Select Case RN2
+                Case 1: pbpString$ = targetWRName$ + " DROPS A PASS RIGHT TO HIM"
+                Case 2: pbpString$ = targetWRName$ + " DROPS IT!"
+                Case 3: pbpString$ = "DROPPED BY " + targetWRName$
+                Case 4: pbpString$ = targetWRName$ + " CAN'T HAUL IT IN...INCOMPLETE"
+                Case 5: pbpString$ = targetWRName$ + " MISHANDLES IT....INCOMPLETE"
+                Case 6: pbpString$ = targetWRName$ + " JUGGLES IT....INCOMPLETE"
+                Case 7: pbpString$ = targetWRName$ + " CAN'T FIND THE HANDLE....INCOMPLETE"
+                Case 8: pbpString$ = targetWRName$ + " CAN'T PULL IT IN....INCOMPLETE"
+                Case 9: pbpString$ = targetWRName$ + " BOBBLES IT....INCOMPLETE"
+                Case 10: pbpString$ = targetWRName$ + " CAN'T HANDLE THE PASS...INCOMPLETE"
+            End Select
+
+        Case Is <= defCut
+            ' *** PASS DEFENSED ***
+            Call QBTHROW
+
+            RN2 = Int(Rnd(1) * 11) + 1
+
+            Select Case RN2
                 Case 1: pbpString$ = "PASS IS BROKEN UP"
                 Case 2: pbpString$ = "PASS IS TIPPED AWAY"
                 Case 3: pbpString$ = "PASS IS KNOCKED AWAY"
                 Case 4: pbpString$ = "PASS IS KNOCKED DOWN"
                 Case 5: pbpString$ = "PASS IS DEFLECTED"
                 Case 6: pbpString$ = "PASS IS BATTED AWAY"
+                Case 7: pbpString$ = "BUT THE PASS IS BATTED DOWN AT THE LINE OF SCRIMMAGE"
+                Case 8
+                    If playCall = 13 Then
+                        pbpString$ = "BUT THE SCREEN IS BROKEN UP"
+                    Else
+                        pbpString$ = "BUT THE PASS TO " + targetWRName$ + " IS BROKEN UP"
+                    End If
+                Case 9: pbpString$ = "THE PASS IS BROKEN UP AND ALMOST PICKED OFF!!"
+                Case 10: pbpString$ = "PASS IS ALMOST PICKED OFF!!...INCOMPLETE"
+                Case 11: pbpString$ = targetWRName$ + " IS HIT AND CAN'T HANG ON....INCOMPLETE PASS"
             End Select
 
             'Uses players with INTs as names for the work
-            If defInts(D) > 0 Then
+            If RN2 <= 6 And defInts(D) > 0 Then
                 Call FINDINT(defPlayer)
                 pbpString$ = pbpString$ + " BY " + defTeam$
             End If
 
-        Case 11 To 20
-
+        Case Is <= throwCut
+            ' *** THROWN AWAY ***
             RN2 = Int(Rnd(1) * 4) + 1
 
             Select Case RN2
@@ -11970,122 +11932,35 @@ Sub INCOMPLETE ()
                 Case 4: pbpString$ = "HE TOSSES IT TO AVOID THE SACK"
             End Select
 
-        Case 21 To 100
-
+        Case Else
+            ' *** OFF TARGET / COVERED / OUT OF BOUNDS ***
             Call QBTHROW
 
-            If d100% > 60 Then
+            If playCall = 13 Then
 
-                Call Rolld100(RN2)
+                RN2 = Int(Rnd(1) * 3) + 1
 
-                Select Case playCall
-
-                    Case 13
-                        'Screen
-                        Select Case RN2
-                            Case 1 To 40:
-                                pbpString$ = "BUT THE SCREEN FALLS INCOMPLETE"
-                            Case 41 To 55:
-                                pbpString$ = "BUT THE SCREEN IS BROKEN UP"
-                            Case 56 To 60:
-                                pbpString$ = "BUT " + targetWRName$ + " CAN'T HANDLE THE PASS"
-                            Case 61 To 100:
-                                pbpString$ = "BUT THE PASS IS OVERTHROWN AND INCOMPLETE"
-                        End Select
-
-                    Case 12
-                        'Long Pass
-                        Select Case RN2
-                            Case 1 To 15:
-                                pbpString$ = "BUT THE PASS IS BROKEN UP"
-                            Case 16 To 44:
-                                pbpString$ = "BUT THE PASS IS OVERTHROWN"
-                            Case 45 To 74:
-                                pbpString$ = "BUT " + targetWRName$ + " CAN'T GET TO THE BALL...INCOMPLETE"
-                            Case 75 To 80:
-                                pbpString$ = "PASS IS ALMOST PICKED OFF!!...INCOMPLETE"
-                            Case 81 To 100:
-                                pbpString$ = "BUT " + targetWRName$ + " IS COVERED...INCOMPLETE"
-                        End Select
-
-                    Case Else
-                        Select Case RN2
-                            Case 1 To 23:
-                                pbpString$ = "BUT THE PASS FALLS INCOMPLETE"
-                            Case 24 To 47:
-                                pbpString$ = "BUT THE PASS IS THROWN BEHIND " + targetWRName$ + "...INCOMPLETE"
-                            Case 48 To 70:
-                                pbpString$ = "BUT THE PASS IS OVERTHROWN AND INCOMPLETE"
-                            Case 71 To 75:
-                                pbpString$ = targetWRName$ + " CAN'T HANDLE THE PASS...INCOMPLETE"
-                            Case 76 To 81:
-                                pbpString$ = "BUT THE PASS IS BATTED DOWN AT THE LINE OF SCRIMMAGE"
-                            Case 82 To 96:
-                                pbpString$ = "BUT THE PASS TO " + targetWRName$ + " IS BROKEN UP"
-                            Case 97 To 199:
-                                pbpString$ = "THE PASS IS BROKEN UP AND ALMOST PICKED OFF!!"
-                        End Select
-
+                Select Case RN2
+                    Case 1: pbpString$ = "BUT THE SCREEN FALLS INCOMPLETE"
+                    Case 2: pbpString$ = "BUT THE PASS IS OVERTHROWN AND INCOMPLETE"
+                    Case 3: pbpString$ = "BUT THE PASS IS THROWN BEHIND " + targetWRName$ + "...INCOMPLETE"
                 End Select
 
             Else
 
-                '40% chance of reaching here
-                RN2 = Int(Rnd(1) * 26) + 1
+                RN2 = Int(Rnd(1) * 10) + 1
 
                 Select Case RN2
-                    Case 1:
-                        pbpString$ = targetWRName$ + " DROPS A PASS RIGHT TO HIM"
-                    Case 2:
-                        pbpString$ = targetWRName$ + " IS HIT AND CAN'T HANG ON....INCOMPLETE PASS"
-                    Case 3:
-                        pbpString$ = targetWRName$ + " BROKE THE WRONG WAY...INCOMPLETE"
-                    Case 4:
-                        pbpString$ = targetWRName$ + " DROPS IT!"
-                    Case 5:
-                        pbpString$ = "DROPPED BY " + targetWRName$
-                    Case 6:
-                        pbpString$ = "BUT " + targetWRName$ + " CAN'T REACH IT"
-                    Case 7:
-                        pbpString$ = targetWRName$ + " CAN'T HAUL IT IN...INCOMPLETE"
-                    Case 8:
-                        pbpString$ = targetWRName$ + " MISHANDLES IT....INCOMPLETE"
-                    Case 9:
-                        pbpString$ = targetWRName$ + " JUGGLES IT....INCOMPLETE"
-                    Case 10:
-                        pbpString$ = targetWRName$ + " CAN'T FIND THE HANDLE....INCOMPLETE"
-                    Case 11:
-                        pbpString$ = targetWRName$ + " CAN'T PULL IT IN....INCOMPLETE"
-                    Case 12:
-                        pbpString$ = targetWRName$ + " BOBBLES IT....INCOMPLETE"
-                    Case 13:
-                        pbpString$ = targetWRName$ + " WAS OUT-OF-BOUNDS....INCOMPLETE"
-                    Case 14:
-                        pbpString$ = targetWRName$ + " CAME DOWN OUT-OF-BOUNDS....INCOMPLETE"
-                    Case 15:
-                        pbpString$ = "THE PASS IS BROKEN UP"
-                    Case 16:
-                        pbpString$ = "BUT " + targetWRName$ + " CAN'T HANDLE THE PASS"
-                    Case 17:
-                        pbpString$ = "BUT THE PASS IS OVERTHROWN"
-                    Case 18:
-                        pbpString$ = "BUT " + targetWRName$ + " CAN'T GET TO THE BALL...INCOMPLETE"
-                    Case 19:
-                        pbpString$ = "PASS IS ALMOST PICKED OFF!!...INCOMPLETE"
-                    Case 20:
-                        pbpString$ = "BUT " + targetWRName$ + " IS COVERED...INCOMPLETE"
-                    Case 21:
-                        pbpString$ = "BUT THE PASS FALLS INCOMPLETE"
-                    Case 22:
-                        pbpString$ = "BUT THE PASS IS THROWN BEHIND " + targetWRName$ + "...INCOMPLETE"
-                    Case 23:
-                        pbpString$ = targetWRName$ + " CAN'T HANDLE THE PASS...INCOMPLETE"
-                    Case 24:
-                        pbpString$ = "BUT THE PASS IS BATTED DOWN AT THE LINE OF SCRIMMAGE"
-                    Case 25:
-                        pbpString$ = "BUT THE PASS TO " + targetWRName$ + " IS BROKEN UP"
-                    Case 26:
-                        pbpString$ = "THE PASS IS BROKEN UP AND ALMOST PICKED OFF!!"
+                    Case 1: pbpString$ = "BUT THE PASS FALLS INCOMPLETE"
+                    Case 2: pbpString$ = "BUT THE PASS IS THROWN BEHIND " + targetWRName$ + "...INCOMPLETE"
+                    Case 3: pbpString$ = "BUT THE PASS IS OVERTHROWN AND INCOMPLETE"
+                    Case 4: pbpString$ = "BUT THE PASS IS OVERTHROWN"
+                    Case 5: pbpString$ = "BUT " + targetWRName$ + " CAN'T GET TO THE BALL...INCOMPLETE"
+                    Case 6: pbpString$ = "BUT " + targetWRName$ + " IS COVERED...INCOMPLETE"
+                    Case 7: pbpString$ = "BUT " + targetWRName$ + " CAN'T REACH IT"
+                    Case 8: pbpString$ = targetWRName$ + " BROKE THE WRONG WAY...INCOMPLETE"
+                    Case 9: pbpString$ = targetWRName$ + " WAS OUT-OF-BOUNDS....INCOMPLETE"
+                    Case 10: pbpString$ = targetWRName$ + " CAME DOWN OUT-OF-BOUNDS....INCOMPLETE"
                 End Select
 
             End If
@@ -12095,6 +11970,7 @@ Sub INCOMPLETE ()
     Call PBP
 
 End Sub
+
 
 '----------------------------------------
 '           QBSNEAK Subroutine
@@ -12343,12 +12219,55 @@ End Sub
 
 
 '----------------------------------------
-'           BLITZ Subroutine
+'      BlitzPassLongGain Subroutine
+'----------------------------------------
+'This subroutine calculates longer gains
+'from a play after an unsuccessful blitz
+'attempt.
+Sub BlitzPassLongGain (I8)
+
+    ' *** BLITZ ***
+    Select Case I8
+
+        Case 18:
+            ydsGained = Int(Rnd(1) * 21) + 10
+
+        Case 21:
+            ydsGained = Int(Rnd(1) * 31) + 10
+
+        Case 25:
+            ydsGained = Int(Rnd(1) * 41) + 10
+
+        Case 28:
+            ydsGained = Int(Rnd(1) * 51) + 10
+
+        Case 31:
+            ydsGained = Int(Rnd(1) * 41) + 20
+
+        Case 33:
+            ydsGained = Int(Rnd(1) * 71) + 10
+
+        Case 36:
+            ydsGained = Int(Rnd(1) * 91) + 10
+
+        Case 42:
+            ydsGained = Int(Rnd(1) * 71) + 30
+
+        Case Else:
+            ydsGained = ydsGained + (I4 - 4) * 3
+
+    End Select
+
+End Sub
+
+
+'----------------------------------------
+'       BlitzYardagePass Subroutine
 '----------------------------------------
 'This subroutine determines the yardage
 'gains for a blitz defense for when a
 'pass will be completed.
-Sub BLITZ ()
+Sub BlitzYardagePass ()
 
     Shared blitzCovAdj(), playActAdj()
 
@@ -12411,114 +12330,105 @@ Sub BLITZ ()
         Case 10
             I7 = 3
             If coverage = 9 Or coverage = 10 Then
-                Call BlitzYardageLong(21)
+                Call BlitzPassLongGain(21)
                 altYdg = 1
             End If
 
             If coverage = 11 Then
-                Call BlitzYardageLong(25)
+                Call BlitzPassLongGain(25)
                 altYdg = 1
             End If
 
         Case 11
             If coverage = 7 Or coverage = 8 Then
-                Call BlitzYardageLong(21)
+                Call BlitzPassLongGain(21)
                 altYdg = 1
             End If
 
             If coverage = 9 Or coverage = 10 Then
-                Call BlitzYardageLong(25)
+                Call BlitzPassLongGain(25)
                 altYdg = 1
             End If
 
             If coverage = 11 Then
-                Call BlitzYardageLong(28)
+                Call BlitzPassLongGain(28)
                 altYdg = 1
             End If
 
         Case 12
             I7 = 5
             If coverage = 7 Or coverage = 8 Then
-                Call BlitzYardageLong(33)
+                Call BlitzPassLongGain(33)
                 altYdg = 1
             End If
 
             If coverage >= 9 Then
-                Call BlitzYardageLong(42)
+                Call BlitzPassLongGain(42)
                 altYdg = 1
             End If
 
         Case 13
             I7 = 2
-            If coverage = 9 Or coverage = 10 Then
-                Call BlitzYardageLong(25)
-                altYdg = 1
-            End If
-
-            If coverage = 11 Then
-                Call BlitzYardageLong(36)
-                altYdg = 1
-            End If
 
         Case 14
             If coverage = 7 Or coverage = 8 Then
-                Call BlitzYardageLong(25)
+                Call BlitzPassLongGain(25)
                 altYdg = 1
             End If
 
             If coverage = 9 Or coverage = 10 Then
-                Call BlitzYardageLong(28)
+                Call BlitzPassLongGain(28)
                 altYdg = 1
             End If
 
             If coverage = 11 Then
-                Call BlitzYardageLong(31)
+                Call BlitzPassLongGain(31)
                 altYdg = 1
             End If
 
         Case 15
             I7 = 5
             If coverage >= 7 Then
-                Call BlitzYardageLong(42)
+                Call BlitzPassLongGain(42)
                 altYdg = 1
             End If
 
         Case 16
             If coverage = 7 Or coverage = 8 Then
-                Call BlitzYardageLong(18)
+                Call BlitzPassLongGain(18)
                 altYdg = 1
             End If
 
             If coverage = 9 Or coverage = 10 Then
-                Call BlitzYardageLong(28)
+                Call BlitzPassLongGain(28)
                 altYdg = 1
             End If
 
             If coverage = 11 Then
-                Call BlitzYardageLong(33)
+                Call BlitzPassLongGain(33)
                 altYdg = 1
             End If
 
         Case 17, 18
             If coverage = 7 Or coverage = 9 Then
-                Call BlitzYardageLong(21)
+                Call BlitzPassLongGain(21)
                 altYdg = 1
             End If
 
             If coverage = 8 Then
-                Call BlitzYardageLong(25)
+                Call BlitzPassLongGain(25)
                 altYdg = 1
             End If
 
             If coverage >= 10 Then
-                Call BlitzYardageLong(28)
+                Call BlitzPassLongGain(28)
                 altYdg = 1
             End If
 
     End Select
 
     'If coverage >= 7 Then
-    'Call BlitzYardageLong(I8)
+    'Call BlitzPassLongGain(I8)
     'altYdg = 1
     'End If
 
@@ -12591,55 +12501,11 @@ End Sub
 
 
 '----------------------------------------
-'      BlitzYardageLong Subroutine
-'----------------------------------------
-'This subroutine calculates longer gains
-'from a play after an unsuccessful blitz
-'attempt.
-'Yardage ranges from 31 to 101
-Sub BlitzYardageLong (I8)
-
-    ' *** BLITZ ***
-    Select Case I8
-
-        Case 18:
-            ydsGained = Int(Rnd(1) * 21) + 10
-
-        Case 21:
-            ydsGained = Int(Rnd(1) * 31) + 10
-
-        Case 25:
-            ydsGained = Int(Rnd(1) * 41) + 10
-
-        Case 28:
-            ydsGained = Int(Rnd(1) * 51) + 10
-
-        Case 31:
-            ydsGained = Int(Rnd(1) * 41) + 20
-
-        Case 33:
-            ydsGained = Int(Rnd(1) * 71) + 10
-
-        Case 36:
-            ydsGained = Int(Rnd(1) * 91) + 10
-
-        Case 42:
-            ydsGained = Int(Rnd(1) * 71) + 30
-
-        Case Else:
-            ydsGained = ydsGained + (I4 - 4) * 3
-
-    End Select
-
-End Sub
-
-
-'----------------------------------------
-'           BLITZ2 Subroutine
+'       BlitzYardageRun Subroutine
 '----------------------------------------
 'This is another routine for calculating
 'blitz yardage gains.
-Sub BLITZ2 ()
+Sub BlitzYardageRun ()
 
     Call Rolld100(blitzResult)
 
@@ -12895,10 +12761,38 @@ End Sub
 '----------------------------------------
 '     ApplyClockRunoff Subroutine
 '----------------------------------------
-'This subroutine will update the time of
+'This subroutine updates the time of
 'possesion for a team after a play has
 'completed. The time is based on the type
 'of play as well as where it ended.
+
+'----------------------------------------------------------------------------
+'HOW PLAY TIME WORKS
+'The game sets play time by how the play ENDS (playSegment), not by how long
+'the play was. A 2-yard run and a 40-yard run that both stay in bounds cost
+'the same time.
+'
+'  playSegment  How the play ended                            Time charged (secs)
+'  0            Start clock                                   33-37 total (Pro: baseline / set-clock rules by era)
+'  1            Huddle (college first down)                   23-27
+'  2            Snap (hurry-up from 0)                        18-22
+'  3            Play in action (hurry-up / spike)             13-17
+'  4            Stop the clock (incompletion, out-of-bounds)  8-12
+'  5            Possession change (TD, TO, return, safety     3-7
+'  6            End of play (whistle)                         0-2
+'  7            Unknown                                       0
+'  8            Assess Penalty (3900 skips this)              0
+'  9            Timeout (3900 skips this)                     0
+
+'NOTE:
+' - Inside two minutes, a running-clock play's own 4-7 seconds is charged first
+'(playTimeCharged!), so the total stays the same.
+' - Kick returns, blocked kicks and some turnovers charge their own play time
+'(AddPossessionTime) before they get here.
+' - FUTURE: base play time on yardage for every play type at once, and check
+'plays per game against NFL averages before and after.
+'---------------------------------------------------------------------------
+
 Sub ApplyClockRunoff ()
 
     If playSegment = 0 Then
@@ -13079,6 +12973,201 @@ Sub ComputerDefense (defEra)
     If rushEra > 0 Then
         Call HISTDEFENSE(defEra)
     End If
+
+End Sub
+
+
+'----------------------------------------
+'        TwoMinDecision Subroutine
+'----------------------------------------
+'This subroutine gives the user a menu of
+'options for the last 2 minutes of the
+'game and handles the appropriate changes
+'to team variables
+Sub TwoMinDecision (menuChoice)
+
+    Dim menuMax
+
+    Call YARDLINE
+
+    teamRushPct = leagRat_GAME(P1, 7)
+
+    menuChoice = 1
+
+    'If pbpDelay! > 0 Then
+    If playerMode <> 2 And pbpDelay! >= 0 Then
+
+        Call OPTIONBOX(6)
+
+        Locate 9, 14: Print "1 - HUDDLE"
+        Locate , 14: Print "2 - TIME OUT "; gameTeams$(P1); " ";
+        Locate , 43: Print timeouts(P1)
+        Locate , 14: Print "3 - HURRY UP OFFENSE"
+        If teamYears(P1) < 1990 Then
+            Locate , 14: Print "4 - THROW AWAY PASS"
+        Else
+            Locate , 14: Print "4 - SPIKE THE BALL"
+        End If
+        If Not IsDefensePC Then
+            Locate , 14: Print "5 - TIME OUT "; gameTeams$(D); " ";
+            Locate , 43: Print timeouts(D)
+            Locate , 25: Print "- PRESS ANY OTHER KEY TO CONTINUE -"
+        End If
+
+    End If
+
+    'We'll get to this routine even at 2 minutes
+    'Therefore, you will see checks if gameClock < 120 before taking TOs
+    If IsOffensePC Then
+
+        scoreDiff = score(P1, 0) - score(D, 0)
+
+        If quarter = 2 Then
+            '2nd quarter
+            '-----------
+            'A choice only matters while the clock is running (playSegment < 4);
+            'after an incompletion or out of bounds the default (huddle) stands
+
+            'Offense is within a score, outside the 35 - Modern era
+            'Offense is behind, outside the 15 (easy FG range or med/long pass)
+            If (scoreDiff >= 0 And scoreDiff <= 8 And ydLine > 65 And teamRushPct < 65) Or _
+                (scoreDiff <= 0 And ydLine > 85) Then
+
+                If playSegment < 4 Then
+                    If timeouts(P1) > 0 And gameClock! < TwoMinuteStart! Then
+                        menuChoice = 2
+                    ElseIf timeouts(P1) = 0 And gameClock! < TwoMinuteStart! And _
+                        currDown < 4 And scoreDiff >= -21 And scoreDiff <= 8 Then
+                        If d100% < CalcOffSpikeChance(scoreDiff) Then
+                            menuChoice = 4
+                        Else
+                            menuChoice = 3
+                        End If
+                    Else
+                        menuChoice = 3
+                    End If
+                End If
+
+            Else
+
+                'Outside the scoring range - the half is still ending,
+                'so a team that can score shouldn't sit in a huddle
+                If playSegment < 4 And gameClock! < TwoMinuteStart! And _
+                    scoreDiff >= -21 And scoreDiff <= 8 Then
+
+                    'A team that receives the 2nd half kickoff is happy to run
+                    'out the clock when tied or ahead
+                    If Not (P1 = (1 - openKickTeam) And scoreDiff >= 0) Then
+                        If timeouts(P1) > 0 And gameClock! < 40 Then
+                            'Late enough that saving clock beats saving the timeout
+                            menuChoice = 2
+                        ElseIf timeouts(P1) = 0 And currDown < 4 And gameClock! < 40 Then
+                            If d100% < CalcOffSpikeChance(scoreDiff) Then
+                                menuChoice = 4
+                            Else
+                                menuChoice = 3
+                            End If
+                        Else
+                            menuChoice = 3
+                        End If
+                    End If
+                End If
+
+            End If
+
+        Else
+
+            '4th quarter
+            '-----------
+            'Offense is behind; they NEED to score fast
+            'A choice only matters while the clock is running (playSegment < 4);
+            'after an incompletion or out of bounds the default (huddle) stands
+            If scoreDiff < 0 And playSegment < 4 Then
+                If timeouts(P1) > 0 And gameClock! < TwoMinuteStart! Then
+                    menuChoice = 2
+                ElseIf timeouts(P1) = 0 And gameClock! < TwoMinuteStart! And _
+                    currDown < 4 And scoreDiff >= -21 Then
+                    If d100% < CalcOffSpikeChance(scoreDiff) Then
+                        menuChoice = 4
+                    Else
+                        menuChoice = 3
+                    End If
+                Else
+                    menuChoice = 3
+                End If
+            End If
+
+        End If
+
+    Else
+
+        'Allow human player to make a choice
+        Do
+            I$ = GetKeyPress$
+            menuChoice = Val(I$)
+        Loop Until menuChoice >= 1 And menuChoice <= 4
+
+        Screen , , 0, 0
+
+    End If
+
+    'If offense has not taken a TO or spiked the ball,
+    'see if DEF has timeouts taking a TO (clock is running)
+    If menuChoice <> 2 And menuChoice <> 4 And _
+        playSegment <= 4 And timeouts(D) > 0 And gameClock! <= TwoMinuteStart! Then
+
+        If IsDefensePC Then
+
+            'Determine if we should take TO
+            scoreDiff = score(D, 0) - score(P1, 0)
+
+            If playSegment < 4 And timeouts(D) > 0 And gameClock! < TwoMinuteStart! Then
+
+                If quarter = 2 Then
+                    'Before halftime, a DEF timeout only helps if the offense
+                    'is likely to give the ball back soon; that is, it's in
+                    'its own territory and facing 3rd or 4th down, or else deep
+                    'in its own territory on any down
+                    If ydLine < 50 And (currDown >= 3 Or ydLine < 25) Then
+                        If d100% < CalcDefTOChance(scoreDiff, menuChoice) Then
+                            menuChoice = 5
+                        End If
+                    End If
+                Else
+                    '4th Quarter
+                    'Trailing by up to 2 scores: consider a timeout
+                    'Tied: only when the offense is likely to give the ball back soon
+                    '(in its own territory on 3rd or 4th down, or deep in its own territory)
+                    If (scoreDiff < 0 And scoreDiff >= -14) Or _
+                       (scoreDiff = 0 And ydLine < 50 And (currDown >= 3 Or ydLine < 25)) Then
+                        If d100% < CalcDefTOChance(scoreDiff, menuChoice) Then
+                            menuChoice = 5
+                        End If
+                    End If
+                End If
+
+            End If
+
+        Else
+
+            Do
+                I$ = GetKeyPress$
+                defChoice = Val(I$)
+            Loop Until defChoice = 5 Or Not (defChoice >= 1 And defChoice <= 4)
+
+            If defChoice = 5 Then
+                menuChoice = 5
+            End If
+
+            Screen , , 0, 0
+
+        End If
+
+    End If
+
+    Color 0, 5 * (1 - BW)
+
+    Call DisplayClockDown
 
 End Sub
 
@@ -13333,31 +13422,16 @@ End Sub
 'marker on the screen
 Sub ShowChainMarker ()
 
-    'Determine physical direction based on team and quarter
-    'Home team (P1=1): goes left in Q1&Q3, right in Q2&Q4
-    'Visiting team (P1=0): goes right in Q1&Q3, left in Q2&Q4
-    If P1 = 1 Then
-        'Home team
-        If quarter Mod 2 = 1 Then
-            'Odd quarters - moving right
-            markerDir = 1
-            J = FindMarkerColumn(ydsToScore) - 3
-        Else
-            'Even quarters - moving left
-            markerDir = 0
-            J = FindMarkerColumn(100 - ydsToScore) - 3
-        End If
+    'Physical direction: college overtime uses the end chosen for the period;
+    'otherwise home team moves right in odd quarters, visiting team in even quarters
+    If OffenseAttacksRight% = 1 Then
+        'Moving right
+        markerDir = 1
+        J = FindMarkerColumn(ydsToScore) - 3
     Else
-        'Visiting team
-        If quarter Mod 2 = 1 Then
-            'Odd quarters - moving left
-            markerDir = 0
-            J = FindMarkerColumn(100 - ydsToScore) - 3
-        Else
-            'Even quarters - moving right
-            markerDir = 1
-            J = FindMarkerColumn(ydsToScore) - 3
-        End If
+        'Moving left
+        markerDir = 0
+        J = FindMarkerColumn(100 - ydsToScore) - 3
     End If
 
     midFieldRow = 15
@@ -13414,7 +13488,7 @@ Sub ShowChainMarker ()
             'Print 10 yard "chains"
             Color 2 + 5 * BW, 7 * (1 - BW): Print Mid$(markers$, chainStart, J - chainStart);
 
-            'Print "ball" possession arrow - LEFT
+            'Print "ball" possession arrow
             Color BW * 15: Print Chr$(16 + markerDir);
 
             'Print / restore yard lines
@@ -13439,29 +13513,15 @@ Sub SetChainMarker ()
     ydsToScore = 100 - ydLine
     lineToGainOffset = -ydsToFirst
 
-    'Calculate chain positions based on team and quarter
-    If P1 = 1 Then
-        'Home Team
-        If quarter Mod 2 = 1 Then
-            'Odd quarters - moving right
-            chainStart = FindMarkerColumn(ydsToScore + lineToGainOffset) - 3
-            chainEnd = chainStart + 6
-        Else
-            'Even quarters - moving left
-            chainEnd = FindMarkerColumn(100 - ydsToScore - lineToGainOffset) - 3
-            chainStart = chainEnd - 6
-        End If
+    'Calculate chain positions based on the offense's direction
+    If OffenseAttacksRight% = 1 Then
+        'Moving right
+        chainStart = FindMarkerColumn(ydsToScore + lineToGainOffset) - 3
+        chainEnd = chainStart + 6
     Else
-        'Visiting Team
-        If quarter Mod 2 = 1 Then
-            'Odd quarters - moving left
-            chainEnd = FindMarkerColumn(100 - ydsToScore - lineToGainOffset) - 3
-            chainStart = chainEnd - 6
-        Else
-            'Even quarters - moving right
-            chainStart = FindMarkerColumn(ydsToScore + lineToGainOffset) - 3
-            chainEnd = chainStart + 6
-        End If
+        'Moving left
+        chainEnd = FindMarkerColumn(100 - ydsToScore - lineToGainOffset) - 3
+        chainStart = chainEnd - 6
     End If
 
     Call ShowChainMarker
@@ -13541,75 +13601,98 @@ Sub MOVEBALL ()
 
             Call YARDLINE
 
-            RN0 = Int(Rnd(1) * 23) + 1
+            runOOB = 0
 
+            RN0 = Int(Rnd(1) * 28) + 1
+
+            'Tackle phrases:
+            '   4 of 28 go out of bounds (14.3%), close to the NFL rate
+            '   for runs and catches combined (about 13-14%).
+            ' TO DO: separate chances for runs (~6%), catches (~22%)
+            '   and scrambles (~33%).
             Select Case RN0
-                Case 1:
-                    I$ = " IS TACKLED"
+
+                Case 1: I$ = "IS TACKLED"
+
                 Case 2:
-                    I$ = " GOES OUT-OF-BOUNDS"
-                    fumbPlayType = -1
-                Case 3:
-                    I$ = " IS HIT"
-                Case 4:
-                    I$ = " GOES DOWN"
-                Case 4:
-                    I$ = " IS GANG TACKLED"
-                Case 5:
-                    I$ = " IS STOPPED"
-                Case 6:
-                    I$ = " IS TRIPPED UP"
-                Case 7:
-                    I$ = " IS WRAPPED UP"
-                Case 8:
-                    I$ = " IS RIDDEN DOWN"
-                Case 9:
-                    I$ = " IS LEVELED"
-                Case 10:
-                    I$ = " IS PULLED DOWN"
-                Case 11:
-                    I$ = " IS HAULED DOWN"
-                Case 12:
-                    I$ = " IS FORCED OUT"
-                    fumbPlayType = -1
+                    I$ = "IS PUSHED OUT-OF-BOUNDS"
+                    runOOB = 1
+
+                Case 3: I$ = "IS HIT"
+
+                Case 4: I$ = "GOES DOWN"
+
+                Case 5: I$ = "IS GANG TACKLED"
+
+                Case 6: I$ = "IS STOPPED"
+
+                Case 7: I$ = "IS TRIPPED UP"
+
+                Case 8: I$ = "IS WRAPPED UP"
+
+                Case 9: I$ = "IS RIDDEN DOWN"
+
+                Case 10: I$ = "IS LEVELED"
+
+                Case 11: I$ = "IS PULLED DOWN"
+
+                Case 12: I$ = "IS HAULED DOWN"
+
                 Case 13:
-                    I$ = " IS SNOWED UNDER"
-                Case 14:
-                    I$ = " IS THROWN DOWN"
-                Case 15:
-                    I$ = " IS POPPED"
-                Case 16:
-                    I$ = " IS SMACKED"
-                Case 17:
-                    I$ = " IS SLAMMED"
-                Case 18:
-                    I$ = " IS STOPPED"
+                    I$ = "IS FORCED OUT"
+                    runOOB = 1
+
+                Case 14: I$ = "IS SNOWED UNDER"
+
+                Case 15: I$ = "IS THROWN DOWN"
+
+                Case 16: I$ = "IS POPPED"
+
+                Case 17: I$ = "IS SMACKED"
+
+                Case 18: I$ = "IS SLAMMED"
+
                 Case 19:
-                    I$ = " IS POPPED"
-                Case 19:
-                    I$ = " STEPS OUT"
-                    fumbPlayType = -1
+                    I$ = "IS PUSHED OUT"
+                    runOOB = 1
+
                 Case 20:
-                    I$ = " IS PUSHED OUT"
-                    fumbPlayType = -1
-                Case 21:
-                    I$ = " IS KNOCKED OUT-OF-BOUNDS"
-                    fumbPlayType = -1
-                Case 22:
-                    I$ = " IS BROUGHT DOWN"
+                    I$ = "IS KNOCKED OUT-OF-BOUNDS"
+                    runOOB = 1
+
+                Case 21: I$ = "IS BROUGHT DOWN"
+
+                Case 22: I$ = "IS DRAGGED DOWN"
+
+                Case 23: I$ = "IS TAKEN DOWN"
+
+                Case 24: I$ = "IS WRESTLED DOWN"
+
+                Case 25: I$ = "IS STOOD UP"
+
+                Case 26: I$ = "IS CUT DOWN"
+
+                Case 27: I$ = "IS SWARMED"
+
+                Case 28: I$ = "IS DROPPED"
 
             End Select
+
+            If runOOB = 1 Then
+                fumbPlayType = -1
+                playSegment = 5
+            End If
 
             If playCall <> 9 Then
 
                 If ydsToScore >= 100 Then
 
-                    pbpString$ = "THE BALL CARRIER" + I$
+                    pbpString$ = "THE BALL CARRIER " + I$
                     'displayLoss = RoundHalfUp%(-ydLine)
                     displayLoss = RoundHalfUp%(ydsToScore - 100)
 
                     If displayLoss = 0 Then
-                        pbpString$ = pbpString$ + "NEAR THE LINE OF SCRIMMAGE"
+                        pbpString$ = pbpString$ + " NEAR THE LINE OF SCRIMMAGE"
                     Else
                         pbpString$ = pbpString$ + " FOR A" + Str$(displayLoss)
                         pbpString$ = pbpString$ + " YARD LOSS"
@@ -13620,7 +13703,7 @@ Sub MOVEBALL ()
                     If ydsToScore > 0 Then
 
                         Call ShowChainMarker
-                        pbpString$ = "AND HE" + I$ + " AT THE"
+                        pbpString$ = "AND HE " + I$ + " AT THE"
 
                         Call YARDLINE
                         roundedTeamYd = RoundHalfUp%(ydLineTeam)
@@ -14549,7 +14632,7 @@ Sub GetPATChoice (userChoice)
 
             'If the user has chosen modern NCAA overtime,
             'respect their choice and alternate 2-pt conversion
-            If (quarter >= 7 And overtimeOpt = 4) Or (quarter >= 6 And overtimeOpt = 5) Then
+            If OTTwoPointRequired% = 1 Then
                 userChoice = 2
             Else
                 '2 PT conversion not a rule
@@ -14564,7 +14647,7 @@ Sub GetPATChoice (userChoice)
                 ' Force 2-point conversion based on year
                 ' 2019-2020 = 3rd OT (Q = 7)
                 ' 2021+ = 2nd OT (Q = 6)
-                If (quarter >= 7 And overtimeOpt = 4) Or (quarter >= 6 And overtimeOpt = 5) Then
+                If OTTwoPointRequired% = 1 Then
 
                     userChoice = 2
 
@@ -14585,10 +14668,12 @@ Sub GetPATChoice (userChoice)
 
                     If ruleOptType = 1 And ruleOptPro >= 4 Then
                         'NFL, Post 1994 (when 2 pt conversion was implemented)
+                        ' 4th quarter, down by 9 and 10 minutes left
+                        ' 4th quarter, down by 5 and 7 minutes left
                         ' 4th quarter, down by 2 and 2 minutes left
-                        ' 4th quarter, down by 9 and 5 minutes left
-                        ' 4th quarter, down by 6 and 7 minutes left
-                        If quarter = 4 And (scoreDiff = -9 And gameClock! < 600 Or scoreDiff = -2 And gameClock! < 120 Or scoreDiff = -5 And gameClock! < 420) Then
+                        If quarter = 4 And (scoreDiff = -9 And gameClock! < 600) Or _
+                            (scoreDiff = -5 And gameClock! < 420) or _
+                            (scoreDiff = -2 And gameClock! < 120) Then
                             userChoice = 2
                         End If
 
@@ -14631,14 +14716,21 @@ Sub GetPATChoice (userChoice)
 
             Else
 
-                ' *** Human player on Offense ***
-                pbpString$ = "1-KICK EP 2-GO FOR TWO"
-
-                Do
+                If OTTwoPointRequired% = 1 Then
+                    'College overtime: 2-point try required
+                    pbpString$ = "TWO-POINT TRY REQUIRED"
                     Call PBP
-                    I$ = GetKeyPress$
-                    userChoice = Val(I$)
-                Loop Until userChoice = 1 Or userChoice = 2
+                    userChoice = 2
+                Else
+                    ' *** Human player on Offense ***
+                    pbpString$ = "1-KICK EP 2-GO FOR TWO"
+
+                    Do
+                        Call PBP
+                        I$ = GetKeyPress$
+                        userChoice = Val(I$)
+                    Loop Until userChoice = 1 Or userChoice = 2
+                End If
 
             End If 'Done wth user choice
 
@@ -17232,45 +17324,56 @@ End Sub
 'for first down.
 Sub MEASUREMENT (decimalYds!)
 
-    Dim nearGoal
+    'decimalYds!: distance past (+) or short of (-) the line to gain
+    Dim goalToGo
 
-    nearGoal = IsTouchdown(ydLine - decimalYds!)
+    'Line to gain at the goal line: no measurement - a touchdown is
+    'the ball breaking the plane, ruled on the spot
+    goalToGo = IsTouchdown(ydLine - decimalYds!)
 
-    If nearGoal Then
-        pbpString$ = "IT LOOKS LIKE HE CROSSED INTO THE ENDZONE"
+    If goalToGo Then
+
+        pbpString$ = "THE REFS ARE CHECKING THE SPOT OF THE BALL"
+        Call PBP
+
+        If decimalYds! < 0 Then
+            pbpString$ = "HE'S STOPPED JUST SHORT OF THE GOAL LINE!"
+        Else
+            pbpString$ = "THEY SIGNAL THE TOUCHDOWN!"
+        End If
+        Call PBP
+
     Else
+
         pbpString$ = "HE'S CLOSE TO A FIRST DOWN"
-    End If
-    Call PBP
+        Call PBP
 
-    pbpString$ = "THE OFFICIAL CALLS FOR A MEASUREMENT"
-    Call PBP
-    Call DELAY
+        pbpString$ = "THE OFFICIAL CALLS FOR A MEASUREMENT"
+        Call PBP
+        Call DELAY
 
-    Select Case RoundTo2!(decimalYds!)
+        Select Case decimalYds!
 
-        Case -0.33 To -.22
-            pbpString$ = "IT'S GOING TO COME UP ABOUT A FOOT SHORT"
+            Case Is < -0.215
+                pbpString$ = "IT'S GOING TO COME UP ABOUT A FOOT SHORT"
 
-        Case -0.21 To -0.16
-            pbpString$ = "LOOKS LIKE IT WILL BE SPOTED ABOUT 6 INCHES SHORT"
+            Case Is < -0.155
+                pbpString$ = "LOOKS LIKE IT WILL BE SPOTTED ABOUT 6 INCHES SHORT"
 
-        Case -0.15 To -0.01
-            pbpString$ = "THE BALL IS JUST INCHES SHY OF THE LINE"
+            Case Is < 0
+                pbpString$ = "THE BALL IS JUST INCHES SHY OF THE LINE"
 
-        Case 0 To YDS_TOLERANCE!
-            pbpString$ = "IT'S CLOSE, BUT LOOKS TO BE JUST ENOUGH!"
+            Case Is <= YDS_TOLERANCE!
+                pbpString$ = "IT'S CLOSE, BUT LOOKS TO BE JUST ENOUGH!"
 
-        Case 0.06 To 0.33
-            If nearGoal Then
-                pbpString$ = "THE OFFICIAL SIGNALS A SCORE!"
-            Else
+            Case Else
                 pbpString$ = "THE OFFICIAL SIGNALS FIRST DOWN!"
-            End If
 
-    End Select
+        End Select
 
-    Call PBP
+        Call PBP
+
+    End If
 
 End Sub
 
@@ -17295,7 +17398,7 @@ Sub ReceiverLossPBP (yardString$)
                 pbpString$ = "THE " + gameMascots$(P1) + " LOSE "
             End If
 
-            pbpString$ = pbpString$ + yardString$ + " YARDS ON THE PLAY"
+            pbpString$ = pbpString$ + yardString$ + YardUnit$(yardString$) + " ON THE PLAY"
 
         Case 21 To 40
             pbpString$ = "THAT'S A LOSS OF " + yardString$ + " FOR "
@@ -17317,27 +17420,7 @@ Sub ReceiverLossPBP (yardString$)
         Case 81 To 100
             pbpString$ = "THAT CATCH BY "
             Call WHICHRECEIVER
-
-            If IsTouchdown(ydsGained + ydLine) Then
-                'Touchdown is only worth yards left on the field
-                displayLoss = 100 - ydLine
-            Else
-                displayLoss = ydsGained
-            End If
-
-            If Int(displayGain) = 0 Then
-                pbpString$ = pbpString$ + " JUST GETS HIM BACK TO SCRIMMAGE"
-            Else
-
-                pbpString$ = pbpString$ + " LOST " + YardsGainedStr$(displayLoss)
-
-                If displayLoss = 1 Then
-                    pbpString$ = pbpString$ + " YARD"
-                Else
-                    pbpString$ = pbpString$ + " YARDS"
-                End If
-
-            End If
+            pbpString$ = pbpString$ + " LOST " + yardString$ + YardUnit$(yardString$)
 
     End Select
 
@@ -17785,11 +17868,11 @@ Sub PenaltyOnPuntReturn (catchYdLine!, foulYdLine, autoFD)
             If d100% <= 20 Then
                 'Kicking team
                 pbpString$ = pbpString$ + gameTeams$(D) + " - ILLEGAL BLOCK ON THE RETURN"
-                penaltyYds! = 10
+                penaltyYds! = -GetIllBlockPenYds%
             Else
                 'Return team
                 pbpString$ = pbpString$ + gameTeams$(P1) + " - ILLEGAL BLOCK ON THE RETURN"
-                penaltyYds! = -10
+                penaltyYds! = GetIllBlockPenYds%
             End If
 
             isRetBase = 1
@@ -17839,8 +17922,8 @@ Sub PenaltyOnScore (enforceOnKO)
 
                 'NCAA, before 2000 | NFL, 1941 - 2018
                 'Fouls on scoring plays were assessed on KO
-                If (ruleOptType = 0 And ruleOptColl < 7 Or (ruleOptColl = 7 And teamYears(impactTeam) <= 2000)) Or _
-                    (ruleOptType >= 1 And (ruleOptPro < 8 Or (ruleOptPro = 8 And teamYears(impactTeam) <= 2018))) Then
+                 If (ruleOptType = 0 And (ruleOptColl < 7 Or (ruleOptColl = 7 And teamYears(impactTeam) <= 2000))) Or _
+                     (ruleOptType >= 1 And (ruleOptPro < 8 Or (ruleOptPro = 8 And teamYears(impactTeam) <= 2018))) Then
                     enforceOnKO = 1
                 Else
                     'NCAA, after 2000 | NFL, after 2019+
@@ -18162,7 +18245,9 @@ Sub PenaltyChoice (decision, autoFD, scoringPenalty)
             evalYdsGained = ydsGained
         End If
 
-        If playerMode <> 2 Then
+        'A human decides only when the deciding team is human-controlled:
+        'the offense decides a foul on the defense, the defense a foul on the offense
+        If (penaltyYds! > 0 And IsOffenseHuman) Or (penaltyYds! <= 0 And IsDefenseHuman) Then
             pbpString$ = "1 - ACCEPT, 2 - DECLINE"
             Call PBP
         End If
@@ -18334,7 +18419,6 @@ Sub PenaltyChoice (decision, autoFD, scoringPenalty)
             '*** DECISION OVERRIDES ***
             '- for computer only
             If humanChose = 0 Then
-
 
                 'Foul after the play:
                 If postPlayFoul = 1 And penaltyYds! < 0 Then
@@ -18789,11 +18873,16 @@ Sub TimeoutCalled (teamIdx, periodOver, prevClockStop)
     playSegment = 9
 
     If Not prevClockStop Then
-        'Only subtract time if previous play
-        'did not stop the clock
-        'This prevents back-to-back stoppage
-        'from wasting the clock
-        Call AddPossessionTime(P1, 7 - playTimeCharged!, 9 - playTimeCharged!)
+        'Only subtract time if previous play did not stop the clock
+        'This prevents back-to-back stoppage from wasting the clock
+        If playTimeCharged! > 0 Then
+            'Inside two minutes the play's own time is already charged;
+            'only the moment it takes to signal the timeout is left
+            Call AddPossessionTime(P1, 0, 2)
+        Else
+            Call AddPossessionTime(P1, 7 - playTimeCharged!, 9 - playTimeCharged!)
+        End If
+
     End If
 
     Call Scoreboard
@@ -18841,8 +18930,8 @@ Sub KickoffChoices (deferOpt)
 
             Locate , 14: Print "1 - KICK OFF"
             Locate , 14: Print "2 - RECEIVE"
-            Locate , 14: Print "3 - DEFEND GOAL WITH WIND AT BACK"
-            Locate , 14: Print "4 - DEFEND GOAL WITH WIND IN FACE"
+            Locate , 14: Print "3 - PLAY WITH WIND"
+            Locate , 14: Print "4 - PLAY AGAINST WIND"
             If deferOpt = 1 Then
                 Locate , 14: Print "5 - DEFER CHOICE TO 2ND HALF"
             End If
@@ -18876,8 +18965,8 @@ Sub KickoffChoices (deferOpt)
 
                 Print gameTeams$(1 - winTeam); " DO YOU ELECT TO:"
                 Locate 12, 14
-                Locate , 14: Print "1 - DEFEND GOAL WITH WIND AT BACK"
-                Locate , 14: Print "2 - DEFEND GOAL WITH WIND IN FACE"
+                Locate , 14: Print "1 - PLAY WITH WIND"
+                Locate , 14: Print "2 - PLAY AGAINST WIND"
 
                 Do
                     I$ = GetKeyPress$
@@ -19468,11 +19557,11 @@ End Sub
 
 
 '----------------------------------------
-'       PuntFakeRunYards Subroutine
+'       PuntFakeRunPlay Subroutine
 '----------------------------------------
 'This subroutine handles yardage gains and
 'Play-by-Play text for a fake play.
-Sub PuntFakeRunYards (choice)
+Sub PuntFakeRunPlay (choice)
 
     Dim successRate(0 To 2)
 
@@ -19487,7 +19576,7 @@ Sub PuntFakeRunYards (choice)
 
     Select Case ydsToFirst
 
-        Case 1 To 5
+        Case Is < 6
             'Short Yardage
             successRate(0) = 55
             successRate(1) = 75
@@ -19499,7 +19588,7 @@ Sub PuntFakeRunYards (choice)
             successRate(1) = 55
             successRate(2) = 35
 
-        Case Is >= 16
+        Case Is > 15
             'Long Yardage
             successRate(0) = 20
             successRate(1) = 25
@@ -19575,25 +19664,31 @@ Sub PuntFakeRunYards (choice)
     endYds = startYds - ydsGained
     Call MOVEBALL
 
-    pbpString$ = "THE UPBACK GAINED"
-
     scoreX0 = 10
     playContext = 11
 
-    If fakeYds! = 0 Then
-
-        pbpString$ = pbpString$ + " NOTHING ON THE FAKE RUN"
-
+    'Whole-yard gain as the spots show it
+    If IsTouchdown(ydLine + ydsGained) Then
+        '(a score from inside the 1 counts as 1 yard)
+        gainShown = ShownYards%(ydLine, 100 - ydLine)
+        If gainShown < 1 Then gainShown = 1
     Else
+        gainShown = ShownYards%(ydLine, ydsGained)
+    End If
 
-        If IsTouchdown(ydsGained + ydLine) Then
-            'Touchdown is only worth yards left on the field
-            pbpString$ = pbpString$ + YardsGainedStr$(100 - ydLine)
+    pbpString$ = "THE UPBACK "
+
+    If gainShown = 0 Then
+        pbpString$ = "GAINED NOTHING ON THE FAKE RUN"
+    Else
+        yardText$ = YardsGainedStr$(Abs(gainShown))
+        If gainShown < 0 Then
+            pbpString$ = "LOST "
         Else
-            pbpString$ = pbpString$ + YardsGainedStr$(ydsGained)
+            pbpString$ = "GAINED "
         End If
 
-        pbpString$ = pbpString$ + " YARDS ON THE FAKE RUN"
+        pbpString$ = pbpString$ + yardText$ + YardUnit$(yardText$) + " ON THE FAKE RUN"
 
     End If
 
@@ -19603,11 +19698,11 @@ End Sub
 
 
 '----------------------------------------
-'         CheckFumble_1 Subroutine
+'         CheckFumble Subroutine
 '----------------------------------------
 'This subroutine calculates if a player
 'has fumbled the ball.
-Sub CheckFumble_1 (playSitutation, fumbleOnPlay)
+Sub CheckFumble (playSitutation, fumbleOnPlay)
 
     Shared pendingFlag
 
@@ -19866,16 +19961,16 @@ End Sub
 
 
 '----------------------------------------
-'       FGFakeRunYards Subroutine
+'       FGFakeRunPlay Subroutine
 '----------------------------------------
 'This subroutine handles yardage and the
 'Play-by-Play text for a fake run on a
 'kicking lineup.
-Sub FGFakeRunYards (choice)
+Sub FGFakeRunPlay (choice)
 
     Select Case ydsToFirst
 
-        Case 1 To 5
+        Case Is < 6
             'Short Yardage
             passFakeSuccess(1) = 50
             passFakeSuccess(2) = 25
@@ -19885,7 +19980,7 @@ Sub FGFakeRunYards (choice)
             passFakeSuccess(1) = 35
             passFakeSuccess(2) = 15
 
-        Case Is >= 16
+        Case Is > 15
             'Long Yardage
             passFakeSuccess(1) = 5
             passFakeSuccess(2) = 1
@@ -19941,26 +20036,32 @@ Sub FGFakeRunYards (choice)
     endYds = startYds - ydsGained
     Call MOVEBALL
 
-    pbpString$ = "THE HOLDER GAINED"
-
     scoreX0 = 10
     playContext = 11
 
-    If fakeYds! = 0 Then
-
-        pbpString$ = pbpString$ + " NOTHING ON THE FAKE RUN"
-
+    'Whole-yard gain as the spots show it
+    If IsTouchdown(ydLine + ydsGained) Then
+        '(a score from inside the 1 counts as 1 yard)
+        gainShown = ShownYards%(ydLine, 100 - ydLine)
+        If gainShown < 1 Then gainShown = 1
     Else
+        gainShown = ShownYards%(ydLine, ydsGained)
+    End If
 
-        If IsTouchdown(ydsGained + ydLine) Then
-            'Touchdown is only worth yards left on the field
-            pbpString$ = pbpString$ + YardsGainedStr$(100 - ydLine)
+    pbpString$ = "THE HOLDER "
+
+    If gainShown = 0 Then
+        pbpString$ = pbpString$ + "GAINED NOTHING ON THE FAKE RUN"
+    Else
+        yardText$ = YardsGainedStr$(Abs(gainShown))
+        If gainShown < 0 Then
+            pbpString$ = pbpString$ + "LOST "
         Else
-            pbpString$ = pbpString$ + YardsGainedStr$(ydsGained)
+            pbpString$ = pbpString$ + "GAINED "
         End If
-
-        pbpString$ = pbpString$ + " YARDS ON THE FAKE RUN"
-
+        
+        pbpString$ = pbpString$ + yardText$ + YardUnit$(yardText$) + " ON THE FAKE RUN"
+        
     End If
 
     Call PBP
@@ -20280,35 +20381,6 @@ Sub AdjustCompPct ()
         If gameLoc <> 2 Then expCompPct = expCompPct - 3
     End If
 
-    'Adjust ?? based on position
-    Select Case ydLine
-
-        'Goal Line to Own 0
-        Case 0 To 40.071:
-            ballPosCmpAdj = 3
-
-            'Own 40 to Opp 20
-        Case 40.072 To 80.071:
-            ballPosCmpAdj = -2
-
-            'Opp 20 to Opp 15
-        Case 80.072 To 85.071:
-            ballPosCmpAdj = -4
-
-            'Opp 15 to Opp 10
-        Case 85.072 To 90.071:
-            ballPosCmpAdj = -10
-
-            'Opp 10 to Opp 5
-        Case 90.072 To 95.071:
-            ballPosCmpAdj = -26
-
-            'Opp 5 to  Goal
-        Case Is > 95.071:
-            ballPosCmpAdj = -13
-
-    End Select
-
     'Adjust for pass type
     passTypeCmpAdj = passCovAdj(1, playCall - 8, coverage)
 
@@ -20405,10 +20477,9 @@ End Sub
 'of plays.
 Sub COMPILER ()
 
-    'There are only 2 values for scoreX0
-    'that aren't in the range below.
-    'value 0 = change in possession
-    'value 10 = a run on a fake FG / punt
+    'There are only 2 values for scoreX0 not in the range below.
+    '  0 = change in possession
+    '  10 = a run on a fake FG / punt
     If scoreX0 >= 1 And scoreX0 <= 4 Then
 
         '** Increase Team Stats **
@@ -20580,197 +20651,6 @@ End Sub
 
 
 '----------------------------------------
-'           TwoMinMenu Subroutine
-'----------------------------------------
-'This subroutine gives the user a menu of
-'options for the last 2 minutes of the
-'game and handles the appropriate changes
-'to team variables
-Sub TwoMinMenu (menuChoice)
-
-    Dim menuMax
-
-    Call YARDLINE
-
-    teamRushPct = leagRat_GAME(P1, 7)
-
-    menuChoice = 1
-
-    'If pbpDelay! > 0 Then
-    If playerMode <> 2 And pbpDelay! >= 0 Then
-
-        Call OPTIONBOX(6)
-
-        Locate 9, 14: Print "1 - HUDDLE"
-        Locate , 14: Print "2 - TIME OUT "; gameTeams$(P1); " ";
-        Locate , 43: Print timeouts(P1)
-        Locate , 14: Print "3 - HURRY UP OFFENSE"
-        If teamYears(P1) < 1990 Then
-            Locate , 14: Print "4 - THROW AWAY PASS"
-        Else
-            Locate , 14: Print "4 - SPIKE THE BALL"
-        End If
-        If Not IsDefensePC Then
-            Locate , 14: Print "5 - TIME OUT "; gameTeams$(D); " ";
-            Locate , 43: Print timeouts(D)
-            Locate , 25: Print "- PRESS ANY OTHER KEY TO CONTINUE -"
-        End If
-
-    End If
-
-    'We'll get to this routine even at 2 minutes
-    'Therefore, you will see checks if gameClock < 120 before taking TOs
-    If IsOffensePC Then
-
-        scoreDiff = score(P1, 0) - score(D, 0)
-
-        If quarter = 2 Then
-            '2nd quarter
-            '-----------
-            'Offense is within a score, outside the 35 - Modern era
-            'Offense is behind, outside the 15 (easy FG range or med/long pass)
-            If (scoreDiff >= 0 And scoreDiff <= 8 And ydLine > 65 And teamRushPct < 65) Or _
-                (scoreDiff <= 0 And ydLine > 85) Then
-
-                If playSegment < 4 And timeouts(P1) > 0 And gameClock! < 120 Then
-                    menuChoice = 2
-                Else
-                    If playSegment < 4 And timeouts(P1) = 0 And gameClock! < 120 And _
-                        currDown < 4 And scoreDiff >= -21 And scoreDiff <= 8 Then
-
-                        If d100% < CalcOffSpikeChance(scoreDiff) Then
-                            menuChoice = 4
-                        Else
-                            menuChoice = 3
-                        End If
-                    Else
-                        menuChoice = 3
-                    End If
-                End If
-
-            Else
-
-                'Outside the scoring range - the half is still ending,
-                'so a team that can score shouldn't sit in a huddle
-                If gameClock! < 120 And scoreDiff >= -21 And scoreDiff <= 8 Then
-
-                    'A team that receives the 2nd half kickoff is happy to run
-                    'out the clock when tied or ahead
-                    If Not (P1 = (1 - openKickTeam) And scoreDiff >= 0) Then
-
-                        If playSegment < 4 And timeouts(P1) > 0 And gameClock! < 40 Then
-                            'Late enough that saving clock beats saving the timeout
-                            menuChoice = 2
-                        Else
-                            If playSegment < 4 And timeouts(P1) = 0 And currDown < 4 And _
-                                gameClock! < 40 Then
-                                If d100% < CalcOffSpikeChance(scoreDiff) Then
-                                    menuChoice = 4
-                                Else
-                                    menuChoice = 3
-                                End If
-                            Else
-                                menuChoice = 3
-                            End If
-                        End If
-
-                    End If
-                End If
-
-                decided = 1
-
-            End If
-
-        Else
-            '4th quarter
-            '-----------
-            'Offense is behind; they NEED to score fast
-            If scoreDiff < 0 Then
-                If playSegment < 4 And timeouts(P1) > 0 And gameClock! < 120 Then
-                    menuChoice = 2
-                Else
-                    If playSegment < 4 And timeouts(P1) = 0 And gameClock! < 120 And _
-                        currDown < 4 And scoreDiff >= -21 Then
-
-                        If d100% < CalcOffSpikeChance(scoreDiff) Then
-                            menuChoice = 4
-                        Else
-                            menuChoice = 3
-                        End If
-                    Else
-                        menuChoice = 3
-                    End If
-                End If
-            End If
-
-        End If
-
-    Else
-
-        'Allow human player to make a choice
-        Do
-            I$ = GetKeyPress$
-            menuChoice = Val(I$)
-        Loop Until menuChoice >= 1 And menuChoice <= 4
-
-        Screen , , 0, 0
-
-    End If
-
-    'If offense has not taken a TO or spiked the ball,
-    'see if DEF has timeouts taking a TO (clock is running)
-    If menuChoice <> 2 And menuChoice <> 4 And _
-        playSegment <= 4 And timeouts(D) > 0 And gameClock! <= 120 Then
-
-        If IsDefensePC Then
-
-            'Determine if we should take TO
-            scoreDiff = score(D, 0) - score(P1, 0)
-
-            If playSegment < 4 And timeouts(D) > 0 And gameClock! < 120 Then
-
-                If quarter = 2 Then
-                    If d100% < CalcDefTOChance(scoreDiff, menuChoice) Then
-                        menuChoice = 5
-                    End If
-                Else
-                    '4th Quarter
-                    'Don't even consider a timeout when down by more than 2 scores
-                    If scoreDiff < 0 And scoreDiff >= -14 Then
-                        If d100% < CalcDefTOChance(scoreDiff, menuChoice) Then
-                            menuChoice = 5
-                        End If
-                    End If
-
-                End If
-
-            End If
-
-        Else
-
-            Do
-                I$ = GetKeyPress$
-                defChoice = Val(I$)
-            Loop Until defChoice = 5 Or Not (defChoice >= 1 And defChoice <= 4)
-
-            If defChoice = 5 Then
-                menuChoice = 5
-            End If
-
-            Screen , , 0, 0
-
-        End If
-
-    End If
-
-    Color 0, 5 * (1 - BW)
-
-    Call DisplayClockDown
-
-End Sub
-
-
-'----------------------------------------
 '           RUNMENU Subroutine
 '----------------------------------------
 'This subroutine prints the different
@@ -20811,161 +20691,6 @@ Sub PASSMENU ()
     Locate , 14: Print "5 - SCREEN PASS          12 - CURL PASS    "
     Locate , 14: Print "6 - MED PLAY ACT PASS    13 - DEEP POST    "
     Locate , 14: Print "7 - LONG PLAY ACT PASS   14 - DEEP CORNER  "
-
-End Sub
-
-
-'----------------------------------------
-'        SHORTYARDAGE Subroutine
-'----------------------------------------
-'This subroutine calculates yardage gains
-'for Goal Line situations.
-Sub SHORTYARDAGE ()
-
-    Call Rolld100(RN6)
-
-    'All Except Pinch / Pass Rush
-    If (rushEra = 0 And dLine > 3 And dLine < 6) Or (rushEra >= 1 And dLine <> 8) Then
-
-        Select Case ydLine
-
-            Case 94.999 To 95.998
-
-                Select Case RN6
-                    Case 1 To 17: ydsGained = 6
-                    Case 18 To 22: ydsGained = 4
-                    Case 23 To 35: ydsGained = 3
-                    Case 36 To 52: ydsGained = 2
-                    Case 53 To 76: ydsGained = 1
-                    Case 77 To 93: ydsGained = 0
-                    Case 94 To 100: ydsGained = -1
-                End Select
-
-            Case 95.999 To 96.998
-
-                Select Case RN6
-                    Case 1 To 26: ydsGained = 5
-                    Case 27 To 29: ydsGained = 3
-                    Case 30 To 49: ydsGained = 2
-                    Case 50 To 78: ydsGained = 1
-                    Case 79 To 94: ydsGained = 0
-                    Case 95 To 100: ydsGained = -1
-                End Select
-
-            Case 96.999 To 97.998
-
-                Select Case RN6
-                    Case 1 To 27: ydsGained = 4
-                    Case 28 To 32: ydsGained = 2
-                    Case 33 To 80: ydsGained = 1
-                    Case 81 To 98: ydsGained = 0
-                    Case 99 To 100: ydsGained = -1
-                End Select
-
-            Case 97.999 To 98.998
-
-                Select Case RN6
-                    Case 1 To 46: ydsGained = 3
-                    Case 47 To 72: ydsGained = 1
-                    Case 73 To 91: ydsGained = 0
-                    Case 92 To 100: ydsGained = -1
-                End Select
-
-            Case Is >= 98.999
-
-                Select Case RN6
-                    Case 1 To 61: ydsGained = 2
-                    Case 62 To 96: ydsGained = 0
-                    Case 97 To 100: ydsGained = -1
-                End Select
-
-        End Select
-
-    Else
-
-        'Pinch / Pass Rush
-        Select Case ydLine
-
-            Case 94.999 To 95.998
-
-                Select Case RN6
-                    Case 1 To 14: ydsGained = 6
-                    Case 15 To 17: ydsGained = 4
-                    Case 18 To 29: ydsGained = 3
-                    Case 30 To 43: ydsGained = 2
-                    Case 44 To 63: ydsGained = 1
-                    Case 64 To 77: ydsGained = 0
-                    Case 78 To 84: ydsGained = -1
-                    Case 85 To 91: ydsGained = -2
-                    Case 92 To 98: ydsGained = -3
-                    Case 99 To 100: ydsGained = -4
-                End Select
-
-            Case 95.999 To 96.998
-
-                Select Case RN6
-                    Case 1 To 29: ydsGained = 5
-                    Case 30 To 31: ydsGained = 3
-                    Case 32 To 45: ydsGained = 2
-                    Case 46 To 72: ydsGained = 1
-                    Case 73 To 86: ydsGained = 0
-                    Case 87 To 90: ydsGained = -1
-                    Case 91: ydsGained = -2
-                    Case 92 To 94: ydsGained = -3
-                    Case 95 To 97: ydsGained = -4
-                    Case 98 To 100: ydsGained = -5
-                End Select
-
-            Case 96.999 To 97.998
-
-                Select Case RN6
-                    Case 1 To 24: ydsGained = 4
-                    Case 25 To 28: ydsGained = 2
-                    Case 29 To 69: ydsGained = 1
-                    Case 70 To 85: ydsGained = 0
-                    Case 86 To 88: ydsGained = -1
-                    Case 89 To 93: ydsGained = -2
-                    Case 94 To 100: ydsGained = -4
-                End Select
-
-            Case 97.999 To 98.998
-
-                Select Case RN6
-                    Case 1 To 43: ydsGained = 3
-                    Case 44 To 65: ydsGained = 1
-                    Case 66 To 83: ydsGained = 0
-                    Case 84 To 92: ydsGained = -1
-                    Case 93 To 94: ydsGained = -2
-                    Case 95 To 100: ydsGained = -4
-                End Select
-
-            Case Is >= 98.999
-
-                Select Case RN6
-                    Case 1 To 57: ydsGained = 2
-                    Case 58 To 74: ydsGained = 0
-                    Case 75 To 83: ydsGained = -1
-                    Case 84 To 90: ydsGained = -2
-                    Case 91 To 97: ydsGained = -3
-                    Case 98 To 100: ydsGained = -4
-                End Select
-
-        End Select
-
-    End If
-
-    Call Rolld100(RN7)
-
-    If rushBase <= 30 Then
-        If RN7 <= goalLnYdAdj(rushBase, 1) Then
-            ydsGained = ydsGained + goalLnYdAdj(rushBase, 2)
-        End If
-    Else
-        'rushBase < 30
-        If RN7 <= goalLnYdAdj(30, 1) Then
-            ydsGained = ydsGained + goalLnYdAdj(30, 2)
-        End If
-    End If
 
 End Sub
 
@@ -21700,7 +21425,7 @@ Sub KickoffReturn (fairCatchPossible, kickNotReturned, isPenalty)
 
                 pbpString$ = "KICK TAKEN BY " + kickRet$(P1, kickRetIdx)
 
-                If ydLine < 1 Then
+                If kickYL! > -1 Then
                     pbpString$ = pbpString$ + " JUST INSIDE THE END ZONE"
                 Else
                     pbpString$ = pbpString$ + Str$(Abs(kickYL!)) + " YDS DEEP IN THE END ZONE"
@@ -22102,78 +21827,73 @@ Sub RUNPBP ()
 
     If playCall <> 4 And playCall <> 5 Then
 
-        RN0 = Int(Rnd(1) * 62) + 1
+        RN0 = Int(Rnd(1) * 58) + 1
 
         Select Case RN0
             Case 1: pbpString$ = rbacks$(P1, I1) + " GAINS"
             Case 2: pbpString$ = rbacks$(P1, I1) + " BLASTS AHEAD FOR"
-            Case 2: pbpString$ = rbacks$(P1, I1) + " BLASTS THROUGH FOR"
-            Case 3: pbpString$ = rbacks$(P1, I1) + " SCOOTS OUT FOR"
-            Case 4: pbpString$ = rbacks$(P1, I1) + " BURSTS AHEAD FOR"
-            Case 5: pbpString$ = rbacks$(P1, I1) + " BURSTS THROUGH FOR"
-            Case 6: pbpString$ = rbacks$(P1, I1) + " PLOWS AHEAD FOR"
-            Case 7: pbpString$ = rbacks$(P1, I1) + " PLOWS THROUGH FOR"
-            Case 8: pbpString$ = rbacks$(P1, I1) + " DASHES AHEAD FOR"
-            Case 9: pbpString$ = rbacks$(P1, I1) + " DASHES OUT FOR"
-            Case 10: pbpString$ = rbacks$(P1, I1) + " DRIVES AHEAD FOR"
-            Case 11: pbpString$ = rbacks$(P1, I1) + " DRIVES THROUGH FOR"
-            Case 12: pbpString$ = rbacks$(P1, I1) + " HAMMERS OUT"
-            Case 13: pbpString$ = rbacks$(P1, I1) + " HAMMERS AHEAD FOR"
-            Case 14: pbpString$ = rbacks$(P1, I1) + " HAMMERS THROUGH FOR"
-            Case 15: pbpString$ = rbacks$(P1, I1) + " PUSHES AHEAD FOR"
-            Case 16: pbpString$ = rbacks$(P1, I1) + " PUSHES THROUGH FOR"
-            Case 17: pbpString$ = rbacks$(P1, I1) + " DASHES FOR"
-            Case 18: pbpString$ = rbacks$(P1, I1) + " DASHES AHEAD FOR"
+            Case 3: pbpString$ = rbacks$(P1, I1) + " BLASTS THROUGH FOR"
+            Case 4: pbpString$ = rbacks$(P1, I1) + " SCOOTS OUT FOR"
+            Case 5: pbpString$ = rbacks$(P1, I1) + " BURSTS AHEAD FOR"
+            Case 6: pbpString$ = rbacks$(P1, I1) + " BURSTS THROUGH FOR"
+            Case 7: pbpString$ = rbacks$(P1, I1) + " PLOWS AHEAD FOR"
+            Case 8: pbpString$ = rbacks$(P1, I1) + " PLOWS THROUGH FOR"
+            Case 9: pbpString$ = rbacks$(P1, I1) + " DASHES AHEAD FOR"
+            Case 10: pbpString$ = rbacks$(P1, I1) + " DASHES OUT FOR"
+            Case 11: pbpString$ = rbacks$(P1, I1) + " DRIVES AHEAD FOR"
+            Case 12: pbpString$ = rbacks$(P1, I1) + " DRIVES THROUGH FOR"
+            Case 13: pbpString$ = rbacks$(P1, I1) + " HAMMERS OUT"
+            Case 14: pbpString$ = rbacks$(P1, I1) + " HAMMERS AHEAD FOR"
+            Case 15: pbpString$ = rbacks$(P1, I1) + " HAMMERS THROUGH FOR"
+            Case 16: pbpString$ = rbacks$(P1, I1) + " PUSHES AHEAD FOR"
+            Case 17: pbpString$ = rbacks$(P1, I1) + " PUSHES THROUGH FOR"
+            Case 18: pbpString$ = rbacks$(P1, I1) + " DASHES FOR"
             Case 19: pbpString$ = rbacks$(P1, I1) + " DASHES THROUGH FOR"
-            Case 20: pbpString$ = rbacks$(P1, I1) + " BURSTS AHEAD FOR"
-            Case 21: pbpString$ = rbacks$(P1, I1) + " BURSTS THROUGH FOR"
-            Case 22: pbpString$ = rbacks$(P1, I1) + " RUMBLES FOR"
-            Case 23: pbpString$ = rbacks$(P1, I1) + " RUMBLES AHEAD FOR"
-            Case 24: pbpString$ = rbacks$(P1, I1) + " RUMBLES THROUGH FOR"
-            Case 25: pbpString$ = rbacks$(P1, I1) + " SHOVES AHEAD FOR"
-            Case 26: pbpString$ = rbacks$(P1, I1) + " SHOVES THROUGH FOR"
-            Case 27: pbpString$ = rbacks$(P1, I1) + " DARTS FOR"
-            Case 28: pbpString$ = rbacks$(P1, I1) + " DARTS AHEAD FOR"
-            Case 29: pbpString$ = rbacks$(P1, I1) + " DARTS THROUGH FOR"
-            Case 30: pbpString$ = rbacks$(P1, I1) + " KNIFES AHEAD FOR"
-            Case 31: pbpString$ = rbacks$(P1, I1) + " KNIFES THROUGH FOR"
-            Case 32: pbpString$ = rbacks$(P1, I1) + " BULLS HIS WAY FOR"
-            Case 33: pbpString$ = rbacks$(P1, I1) + " BULLS AHEAD FOR"
-            Case 34: pbpString$ = rbacks$(P1, I1) + " BULLS THROUGH FOR"
-            Case 35: pbpString$ = rbacks$(P1, I1) + " MUSCLES AHEAD FOR"
-            Case 36: pbpString$ = rbacks$(P1, I1) + " MUSCLES THROUGH FOR"
-            Case 37: pbpString$ = rbacks$(P1, I1) + " BLASTS AHEAD FOR"
-            Case 38: pbpString$ = rbacks$(P1, I1) + " BLASTS THROUGH FOR"
-            Case 39: pbpString$ = rbacks$(P1, I1) + " POWERS AHEAD FOR"
-            Case 40: pbpString$ = rbacks$(P1, I1) + " POWERS THROUGH FOR"
-            Case 41: pbpString$ = rbacks$(P1, I1) + " SPRINTS FOR"
-            Case 42: pbpString$ = rbacks$(P1, I1) + " SPRINTS THROUGH FOR"
-            Case 43: pbpString$ = rbacks$(P1, I1) + " SPRINTS AHEAD FOR"
-            Case 44: pbpString$ = rbacks$(P1, I1) + " DIVES THROUGH FOR"
-            Case 45: pbpString$ = rbacks$(P1, I1) + " CHARGES AHEAD FOR"
-            Case 46: pbpString$ = rbacks$(P1, I1) + " CHARGES HIS WAY FOR"
-            Case 47: pbpString$ = rbacks$(P1, I1) + " CHARGES THROUGH FOR"
-            Case 48: pbpString$ = rbacks$(P1, I1) + " SMASHES AHEAD FOR"
-            Case 49: pbpString$ = rbacks$(P1, I1) + " SMASHES THROUGH FOR"
-            Case 50: pbpString$ = rbacks$(P1, I1) + " BOLTS FOR"
-            Case 51: pbpString$ = rbacks$(P1, I1) + " BOLTS AHEAD FOR"
-            Case 52: pbpString$ = rbacks$(P1, I1) + " BOLTS THROUGH FOR"
-            Case 53: pbpString$ = rbacks$(P1, I1) + " CUTS THROUGH FOR"
-            Case 54: pbpString$ = rbacks$(P1, I1) + " WRESTLES FOR"
-            Case 55: pbpString$ = rbacks$(P1, I1) + " WRESTLES AHEAD FOR"
-            Case 56: pbpString$ = rbacks$(P1, I1) + " WRESTLES THROUGH FOR"
-            Case 57: pbpString$ = rbacks$(P1, I1) + " SLICES THROUGH FOR"
-            Case 58: pbpString$ = rbacks$(P1, I1) + " SURGES FORWARD FOR"
-            Case 59: pbpString$ = rbacks$(P1, I1) + " POWERS FORWARD FOR"
-            Case 69: pbpString$ = rbacks$(P1, I1) + " BURSTS FORWARD FOR"
-            Case 61: pbpString$ = rbacks$(P1, I1) + " FINDS A HOLE FOR"
-            Case 62: pbpString$ = rbacks$(P1, I1) + " HITS THE HOLE FOR"
+            Case 20: pbpString$ = rbacks$(P1, I1) + " RUMBLES FOR"
+            Case 21: pbpString$ = rbacks$(P1, I1) + " RUMBLES AHEAD FOR"
+            Case 22: pbpString$ = rbacks$(P1, I1) + " RUMBLES THROUGH FOR"
+            Case 23: pbpString$ = rbacks$(P1, I1) + " SHOVES AHEAD FOR"
+            Case 24: pbpString$ = rbacks$(P1, I1) + " SHOVES THROUGH FOR"
+            Case 25: pbpString$ = rbacks$(P1, I1) + " DARTS FOR"
+            Case 26: pbpString$ = rbacks$(P1, I1) + " DARTS AHEAD FOR"
+            Case 27: pbpString$ = rbacks$(P1, I1) + " DARTS THROUGH FOR"
+            Case 28: pbpString$ = rbacks$(P1, I1) + " KNIFES AHEAD FOR"
+            Case 29: pbpString$ = rbacks$(P1, I1) + " KNIFES THROUGH FOR"
+            Case 30: pbpString$ = rbacks$(P1, I1) + " BULLS HIS WAY FOR"
+            Case 31: pbpString$ = rbacks$(P1, I1) + " BULLS AHEAD FOR"
+            Case 32: pbpString$ = rbacks$(P1, I1) + " BULLS THROUGH FOR"
+            Case 33: pbpString$ = rbacks$(P1, I1) + " MUSCLES AHEAD FOR"
+            Case 34: pbpString$ = rbacks$(P1, I1) + " MUSCLES THROUGH FOR"
+            Case 35: pbpString$ = rbacks$(P1, I1) + " POWERS AHEAD FOR"
+            Case 36: pbpString$ = rbacks$(P1, I1) + " POWERS THROUGH FOR"
+            Case 37: pbpString$ = rbacks$(P1, I1) + " SPRINTS FOR"
+            Case 38: pbpString$ = rbacks$(P1, I1) + " SPRINTS THROUGH FOR"
+            Case 39: pbpString$ = rbacks$(P1, I1) + " SPRINTS AHEAD FOR"
+            Case 40: pbpString$ = rbacks$(P1, I1) + " DIVES THROUGH FOR"
+            Case 41: pbpString$ = rbacks$(P1, I1) + " CHARGES AHEAD FOR"
+            Case 42: pbpString$ = rbacks$(P1, I1) + " CHARGES HIS WAY FOR"
+            Case 43: pbpString$ = rbacks$(P1, I1) + " CHARGES THROUGH FOR"
+            Case 44: pbpString$ = rbacks$(P1, I1) + " SMASHES AHEAD FOR"
+            Case 45: pbpString$ = rbacks$(P1, I1) + " SMASHES THROUGH FOR"
+            Case 46: pbpString$ = rbacks$(P1, I1) + " BOLTS FOR"
+            Case 47: pbpString$ = rbacks$(P1, I1) + " BOLTS AHEAD FOR"
+            Case 48: pbpString$ = rbacks$(P1, I1) + " BOLTS THROUGH FOR"
+            Case 49: pbpString$ = rbacks$(P1, I1) + " CUTS THROUGH FOR"
+            Case 50: pbpString$ = rbacks$(P1, I1) + " WRESTLES FOR"
+            Case 51: pbpString$ = rbacks$(P1, I1) + " WRESTLES AHEAD FOR"
+            Case 52: pbpString$ = rbacks$(P1, I1) + " WRESTLES THROUGH FOR"
+            Case 53: pbpString$ = rbacks$(P1, I1) + " SLICES THROUGH FOR"
+            Case 54: pbpString$ = rbacks$(P1, I1) + " SURGES FORWARD FOR"
+            Case 55: pbpString$ = rbacks$(P1, I1) + " POWERS FORWARD FOR"
+            Case 56: pbpString$ = rbacks$(P1, I1) + " BURSTS FORWARD FOR"
+            Case 57: pbpString$ = rbacks$(P1, I1) + " FINDS A HOLE FOR"
+            Case 58: pbpString$ = rbacks$(P1, I1) + " HITS THE HOLE FOR"
         End Select
 
     Else
 
         'Sweep / Option
-        RN0 = Int(Rnd(1) * 23) + 1
+        RN0 = Int(Rnd(1) * 24) + 1
 
         Select Case RN0
             Case 1: pbpString$ = rbacks$(P1, I1) + " GALLOPS AHEAD FOR"
@@ -22181,26 +21901,25 @@ Sub RUNPBP ()
             Case 3: pbpString$ = rbacks$(P1, I1) + " BREAKS FREE FOR"
             Case 4: pbpString$ = rbacks$(P1, I1) + " DASHES AHEAD FOR"
             Case 5: pbpString$ = rbacks$(P1, I1) + " DASHES OUT FOR"
-            Case 5: pbpString$ = rbacks$(P1, I1) + " DASHES TO THE EDGE FOR"
-            Case 6: pbpString$ = rbacks$(P1, I1) + " SCOOTS AHEAD FOR"
-            Case 7: pbpString$ = rbacks$(P1, I1) + " SCOOTS OUT FOR"
-            Case 8: pbpString$ = rbacks$(P1, I1) + " SCAMPERS FOR"
-            Case 9: pbpString$ = rbacks$(P1, I1) + " SCAMPERS AHEAD FOR"
-            Case 10: pbpString$ = rbacks$(P1, I1) + " SLIPS OUT FOR"
-            Case 11: pbpString$ = rbacks$(P1, I1) + " SLIPS AHEAD FOR"
-            Case 12: pbpString$ = rbacks$(P1, I1) + " SLIPS THROUGH FOR"
-            Case 13: pbpString$ = rbacks$(P1, I1) + " SKIRTS OUTSIDE FOR"
-            Case 14: pbpString$ = rbacks$(P1, I1) + " SKIRTS AHEAD FOR"
-            Case 15: pbpString$ = rbacks$(P1, I1) + " SKIRTS TO THE EDGE FOR"
-            Case 16: pbpString$ = rbacks$(P1, I1) + " TURNS THE CORNER FOR"
-            Case 17: pbpString$ = rbacks$(P1, I1) + " TURNS UPFIELD FOR"
-            Case 18: pbpString$ = rbacks$(P1, I1) + " GETS THE CORNER FOR"
-            Case 19: pbpString$ = rbacks$(P1, I1) + " GETS UPFIELD FOR"
-            Case 20: pbpString$ = rbacks$(P1, I1) + " GETS TO THE EDGE FOR"
-            Case 21: pbpString$ = rbacks$(P1, I1) + " TAKES OFF FOR"
-            Case 22: pbpString$ = rbacks$(P1, I1) + " SHUFFLES OUT FOR"
-            Case 23: pbpString$ = rbacks$(P1, I1) + " SHUFFLES TO THE EDGE FOR"
-
+            Case 6: pbpString$ = rbacks$(P1, I1) + " DASHES TO THE EDGE FOR"
+            Case 7: pbpString$ = rbacks$(P1, I1) + " SCOOTS AHEAD FOR"
+            Case 8: pbpString$ = rbacks$(P1, I1) + " SCOOTS OUT FOR"
+            Case 9: pbpString$ = rbacks$(P1, I1) + " SCAMPERS FOR"
+            Case 10: pbpString$ = rbacks$(P1, I1) + " SCAMPERS AHEAD FOR"
+            Case 11: pbpString$ = rbacks$(P1, I1) + " SLIPS OUT FOR"
+            Case 12: pbpString$ = rbacks$(P1, I1) + " SLIPS AHEAD FOR"
+            Case 13: pbpString$ = rbacks$(P1, I1) + " SLIPS THROUGH FOR"
+            Case 14: pbpString$ = rbacks$(P1, I1) + " SKIRTS OUTSIDE FOR"
+            Case 15: pbpString$ = rbacks$(P1, I1) + " SKIRTS AHEAD FOR"
+            Case 16: pbpString$ = rbacks$(P1, I1) + " SKIRTS TO THE EDGE FOR"
+            Case 17: pbpString$ = rbacks$(P1, I1) + " TURNS THE CORNER FOR"
+            Case 18: pbpString$ = rbacks$(P1, I1) + " TURNS UPFIELD FOR"
+            Case 19: pbpString$ = rbacks$(P1, I1) + " GETS THE CORNER FOR"
+            Case 20: pbpString$ = rbacks$(P1, I1) + " GETS UPFIELD FOR"
+            Case 21: pbpString$ = rbacks$(P1, I1) + " GETS TO THE EDGE FOR"
+            Case 22: pbpString$ = rbacks$(P1, I1) + " TAKES OFF FOR"
+            Case 23: pbpString$ = rbacks$(P1, I1) + " SHUFFLES OUT FOR"
+            Case 24: pbpString$ = rbacks$(P1, I1) + " SHUFFLES TO THE EDGE FOR"
         End Select
 
     End If
@@ -22432,13 +22151,7 @@ Sub PassYardagePBP (yardString$)
                 pbpString$ = "THE " + gameMascots$(P1) + " PICK UP "
             End If
 
-            pbpString$ = pbpString$ + yardString$
-
-            If yardString$ = "1" Then
-                pbpString$ = pbpString$ + " YARD ON THE PLAY"
-            Else
-                pbpString$ = pbpString$ + " YARDS ON THE PLAY"
-            End If
+            pbpString$ = pbpString$ + yardString$ + YardUnit$(yardString$) + " ON THE PLAY"
 
         Case 21 To 40
             pbpString$ = "THAT'S A " + yardString$ + " YARDER FOR "
@@ -22460,27 +22173,7 @@ Sub PassYardagePBP (yardString$)
         Case 81 To 100
             pbpString$ = "THAT CATCH BY "
             Call WHICHRECEIVER
-
-            If IsTouchdown(ydsGained + ydLine) Then
-                'Touchdown is only worth yards left on the field
-                displayGain = 100 - ydLine
-            Else
-                displayGain = ydsGained
-            End If
-
-            If Int(displayGain) = 0 Then
-                pbpString$ = pbpString$ + " BARELY GETS HIM OVER THE LINE"
-            Else
-
-                pbpString$ = pbpString$ + " GAINED " + YardsGainedStr$(displayGain)
-
-                If displayGain = 1 Then
-                    pbpString$ = pbpString$ + " YARD"
-                Else
-                    pbpString$ = pbpString$ + " YARDS"
-                End If
-
-            End If
+            pbpString$ = pbpString$ + " GAINED " + yardString$ + YardUnit$(yardString$)
 
     End Select
 
@@ -22522,7 +22215,7 @@ Sub ResolvePlayOutcome (resultYdLine!, flag, isLive)
 
     'Check for fumble (run play)
     If playSegment < 4 And fumbPlayType >= 0 Then
-        Call CheckFumble_1(fumbPlayType, ballFumbled)
+        Call CheckFumble(fumbPlayType, ballFumbled)
     Else
         'No fumble after clock stop / out-of-bounds
         ballFumbled = 0
@@ -22843,7 +22536,6 @@ Sub OPTIONS ()
     Loop Until I$ = Chr$(13)
 
     Screen , , 0, 0
-    'Call DisplayField
 
 End Sub
 
@@ -24009,29 +23701,29 @@ Sub STATS2SCREEN ()
         For I1 = 0 To 5
 
             If gameStatsPlayer(I, I1, 6) <> 0 Then
+
+                If (nbrPlayers > 0 And nbrPlayers Mod 16 = 0) Then
+                    'Create a 2nd page only when another player needs a row
+                    Call GetKeyWhenNoDelay
+
+                    Call FRAMESTATS(22)
+                    Locate LAST_ROW, 27
+                    Print "PRESS ANY KEY TO CONTINUE";
+
+                    Locate 2, 32
+                    Print "RECEIVING STATISTICS"
+                    Print
+
+                    Locate , 18
+                    Color teamRat_GAME(I, 2), teamRat_GAME(I, 1): Print gameTeams$(I);
+                    Color 0, 7
+                    Locate , 36: Print "TC    YDS    AVG   LG    TD"
+                End If
+
                 Locate , 18
                 Print wdRec$(I, I1);
                 Locate , 36: Print Using "##    ###   ##.#  ###    ##"; gameStatsPlayer(I, I1, 6), RoundHalfUp%(gameStatsPlayer(I, I1, 7)), RoundHalfUp%(gameStatsPlayer(I, I1, 7)) / gameStatsPlayer(I, I1, 6), gameLongRec(I, I1 + 10), gameStatsPlayer(I, I1, 8)
                 nbrPlayers = nbrPlayers + 1
-            End If
-
-            If (nbrPlayers > 0 And nbrPlayers Mod 16 = 0) Then
-                'Create a 2nd page if there are enough players
-                'to spam out past the page
-                Call GetKeyWhenNoDelay
-
-                Call FRAMESTATS(22)
-                Locate LAST_ROW, 27
-                Print "PRESS ANY KEY TO CONTINUE";
-
-                Locate 2, 32
-                Print "RECEIVING STATISTICS"
-                Print
-
-                Locate , 18
-                Color teamRat_GAME(I, 2), teamRat_GAME(I, 1): Print gameTeams$(I);
-                Color 0, 7
-                Locate , 36: Print "TC    YDS    AVG   LG    TD"
 
             End If
 
@@ -24040,27 +23732,29 @@ Sub STATS2SCREEN ()
         For I1 = 0 To 9
 
             If gameStatsPlayer(I, I1, 3) <> 0 Then
+
+                If (nbrPlayers > 0 And nbrPlayers Mod 16 = 0) Then
+                    'Create a 2nd page only when another player needs a row
+                    Call GetKeyWhenNoDelay
+
+                    Call FRAMESTATS(22)
+                    Locate LAST_ROW, 27
+                    Print "PRESS ANY KEY TO CONTINUE";
+
+                    Locate 2, 32
+                    Print "RECEIVING STATISTICS"
+                    Print
+
+                    Locate , 18
+                    Color teamRat_GAME(I, 2), teamRat_GAME(I, 1): Print gameTeams$(I);
+                    Color 0, 7
+                    Locate , 36: Print "TC    YDS    AVG   LG    TD"
+                End If
+
                 Locate , 18
                 Print rbacks$(I, I1);
                 Locate , 36: Print Using "##    ###   ##.#  ###    ##"; gameStatsPlayer(I, I1, 3), RoundHalfUp%(gameStatsPlayer(I, I1, 4)), RoundHalfUp%(gameStatsPlayer(I, I1, 4)) / gameStatsPlayer(I, I1, 3), gameLongRec(I, I1), gameStatsPlayer(I, I1, 5)
                 nbrPlayers = nbrPlayers + 1
-            End If
-
-            If (nbrPlayers > 0 And nbrPlayers Mod 16 = 0) Then
-                'Create a 2nd page if there are enough players
-                'to spam out past the page
-                Call GetKeyWhenNoDelay
-
-                Call FRAMESTATS(22)
-                Locate LAST_ROW, 27: Print "PRESS ANY KEY TO CONTINUE";
-
-                Locate 2, 32: Print "RECEIVING STATISTICS"
-                Print
-
-                Locate , 18
-                Color teamRat_GAME(I, 2), teamRat_GAME(I, 1): Print gameTeams$(I);
-                Color 0, 7
-                Locate , 36: Print "TC    YDS    AVG   LG    TD"
 
             End If
 
@@ -25391,6 +25085,46 @@ End Sub
 
 
 '----------------------------------------
+'       BallPosCmpFactor! Function
+'----------------------------------------
+'This routine determines the adjustment
+'(by %) to factor a pass play's completion
+'chances based on ball position
+Function BallPosCmpFactor! ()
+
+    'Completion rate by field position, relative to the overall rate
+    '(nflverse 2018-2023 regular seasons: 64.7% overall)
+    Select Case ydLine
+
+        Case Is < 40.072
+            'Own goal line to own 40: 67.2%
+            BallPosCmpFactor! = 1.04
+
+        Case Is < 80.072
+            'Own 40 to Opp 20: 64.4%
+            BallPosCmpFactor! = 1
+
+        Case Is < 85.072
+            'Opp 20 to Opp 15: 60.8%
+            BallPosCmpFactor! = .94
+
+        Case Is < 90.072
+            'Opp 15 to Opp 10: 57.4%
+            BallPosCmpFactor! = .89
+
+        Case Is < 95.072
+            'Opp 10 to Opp 5: 51.7%
+            BallPosCmpFactor! = .8
+
+        Case Else
+            'Opp 5 to goal: 53.6%
+            BallPosCmpFactor! = .83
+
+    End Select
+
+End Function
+
+'----------------------------------------
 '        CalcDefTOChance Function
 '----------------------------------------
 'This routine determines the chance that
@@ -25990,6 +25724,321 @@ End Function
 
 
 '----------------------------------------
+'       GetIllBlockPenYds% Function
+'----------------------------------------
+'Illegal block (block in the back) by the team with the ball
+'Before the split, any block from behind was clipping: 15 yards
+'(25 before 1940; the scrimmage callers substitute another foul before 1940)
+'After the split, a block in the back above the waist is its own 10-yard foul;
+'clipping (at or below the waist) stays 15
+'  NCAA: 1992 (1992 rulebook Rule 2-3-4; the 1991 Rule 2-4-1 still calls it clipping)
+'  NFL: 1992 ASSUMED - sources only say "during the 1990s"; year not yet confirmed
+Function GetIllBlockPenYds% ()
+
+    If ruleOptType = 0 Then
+        If ruleOptColl >= 7 Then
+            blockPenYds = -10
+        Else
+            blockPenYds = -15
+        End If
+    Else
+        Select Case ruleOptPro
+
+            Case 0
+                If teamYears(impactTeam) < 1940 Then
+                    blockPenYds = -25
+                Else
+                    blockPenYds = -15
+                End If
+
+            Case 1 To 2
+                blockPenYds = -15
+
+            Case 3
+                If teamYears(impactTeam) >= 1992 Then
+                    blockPenYds = -10
+                Else
+                    blockPenYds = -15
+                End If
+
+            Case Is >= 4
+                blockPenYds = -10
+
+        End Select
+
+    End If
+
+    GetIllBlockPenYds% = blockPenYds
+
+End Function
+
+'----------------------------------------
+'      GetOffHoldingPenYds% Function
+'----------------------------------------
+'This function returns the number of yards
+'a holding penalty is worth. Several diff.
+'scenarios are taken into account, and all
+'apply regardless of the context of the call.
+'DEFAULTS to using negative (-) values since
+'the majority of calls are against the OFF.
+Function GetOffHoldingPenYds%
+
+    'WFL Rules
+    If ruleOptType = 4 Then
+        GetOffHoldingPenYds% = -10
+    Else
+        'Pro Rules before 1974 | College Rules before 1981
+        If (ruleOptType > 0 And ruleOptPro <= 1) Or (ruleOptType = 0 And ruleOptColl <= 1) Then
+            GetOffHoldingPenYds% = -15
+        Else
+            GetOffHoldingPenYds% = -10
+        End If
+
+    End If
+
+End Function
+
+
+'----------------------------------------
+'        GetRushYardage Subroutine
+'----------------------------------------
+'This subroutine calculates the yards
+'that would be gained on a rushing play.
+'Several modifiers are used to return
+'results on a bell curve, and account
+'for each rusher's actual effectiveness.
+Function GetRushYardage%
+
+    Dim adjBrkawayChance, breakawayRoll
+    Dim mainRoll, modRoll, playYds, tierRoll
+
+    Call Rolld100(mainRoll)
+    Call Rolld100(breakawayRoll)
+    Call Rolld100(tierRoll)
+    Call Rolld100(modRoll)
+
+    'Adjust rush yds for Def Formation
+    Select Case rushEra
+
+        Case 0
+            rushBase = rushBase + defYdAdj(playCall, dLine)
+
+        Case 1
+            rushBase = rushBase + defYdAdjEraA(playCall, dLine)
+
+        Case 2
+            rushBase = rushBase + defYdAdjEraB(playCall, dLine)
+
+    End Select
+
+    overuseAdj = 0
+
+    '  Rush Att + Pass Att
+    If gameStatsTeam(P1, 1) + gameStatsTeam(P1, 3) <> 0 Then
+        'If rush % > team average
+        If (gameStatsTeam(P1, 1) / (gameStatsTeam(P1, 1) + gameStatsTeam(P1, 3))) > (leagRat_GAME(P1, 7) / 100) And _
+            teamAverages(P1, 0) - (leagRat_GAME(D, 0) * .3) > 4.5 And _
+            (leagRat_GAME(D, 0) * .3) > 4.5 And _
+            leagRat_GAME(P1, 7) < 50 Then
+            overuseAdj = CInt(((teamAverages(P1, 0) - 3.6) / .3)) * -1
+        End If
+    End If
+
+    rushBase = rushBase + overuseAdj
+
+    'Home Field Advantage - Rushing Yds
+    If P1 = gameLoc Then
+        'Home: +0.3
+        rushBase = rushBase + 1
+    Else
+        'Away (not Neutral): -0.3
+        If gameLoc <> 2 Then rushBase = rushBase - 1
+    End If
+
+    If rushBase < 1 Then rushBase = 1
+
+    'rushBase = 1 to 38
+    If rushBase <= 38 Then
+
+        If (((playCall <= 2 Or playCall >= 6) And (dLine = 7 Or dLine = 8)) Or ((playCall = 3 Or playCall = 4) And (dLine = 9 Or dLine = 10))) Then
+
+            ' *** STUNTS ***
+            Call Rolld100(mainRoll)
+
+            Select Case rushBase
+
+                Case Is <= 15
+                    Select Case mainRoll
+                        Case 1 To 15:
+                            playYds = Int(Rnd(1) * 3) - 2
+                        Case 16 To 60:
+                            playYds = Int(Rnd(1) * 2) + 1
+                        Case 61 To 100:
+                            playYds = Int(Rnd(1) * (rushBase * 2.13)) + 1
+                    End Select
+
+                Case 16, 17
+                    Select Case mainRoll
+                        Case 1 To 10:
+                            playYds = Int(Rnd(1) * 3) - 2
+                        Case 11 To 50:
+                            playYds = Int(Rnd(1) * 2) + 1
+                        Case 51 To 100:
+                            playYds = Int(Rnd(1) * (rushBase * 1.73)) + 1
+                    End Select
+
+                Case 18, 19
+                    Select Case mainRoll
+                        Case 1 To 10:
+                            playYds = Int(Rnd(1) * 3) - 2
+                        Case 11 To 40:
+                            playYds = Int(Rnd(1) * 2) + 1
+                        Case 41 To 100:
+                            playYds = Int(Rnd(1) * (rushBase * 1.5)) + 1
+                    End Select
+
+                Case 20, 21
+                    Select Case mainRoll
+                        Case 1 To 5:
+                            playYds = Int(Rnd(1) * 3) - 2
+                        Case 6 To 30:
+                            playYds = Int(Rnd(1) * 2) + 1
+                        Case 31 To 100:
+                            playYds = Int(Rnd(1) * (rushBase * 1.3)) + 1
+                    End Select
+
+                Case Is >= 22
+                    Select Case mainRoll
+                        Case 1 To 5:
+                            playYds = Int(Rnd(1) * 3) - 2
+                        Case 6 To 20:
+                            playYds = Int(Rnd(1) * 2) + 1
+                        Case 21 To 100:
+                            playYds = Int(Rnd(1) * (rushBase * 1.2)) + 1
+                    End Select
+
+            End Select
+
+            GetRushYardage% = ydsGained
+            Exit Function
+
+        End If
+
+        Call Rolld100(mainRoll)
+
+        If ((playCall <= 2 Or playCall >= 6) And mainRoll <= 50 And (coverage = 7 Or coverage = 9)) Or _
+           ((playCall >= 3 And playCall <= 5) And (coverage = 8 And mainRoll <= 50) Or coverage = 10) Or _
+           coverage = 11 Then
+
+            Call BlitzYardageRun
+
+        Else
+
+            If rushBase > 17 Then
+
+                playYds = Int(Rnd(1) * 48) + 1
+
+                Select Case playYds
+
+                    Case 1 To 44
+                        playYds = (Int(Rnd(1) * 11) - 1) - (((18 - rushBase) * 2) / 10)
+
+                    Case 45
+                        playYds = Int(Rnd(1) * 2 * rushBase) + 1
+
+                    Case 46 To 47
+                        playYds = Int(Rnd(1) * rushBase) + 1
+
+                    Case 48
+                        playYds = Int(Rnd(1) * 5 * rushBase) + 1
+
+                End Select
+
+            Else
+
+                baseBrkawayChance = 10
+
+                '-- FATIGUE NOT IMPLEMENTED
+                'Increase chance based on defensive fatigue
+                fatigueBonus = 0
+                'fatigueBonus = CInt((1.0 - fatigueLevel%) * chanceScale)
+
+                adjBrkawayChance = baseBrkawayChance + fatigueBonus
+
+                If d100% > (100 - Int(Rnd(1) * adjBrkawayChance)) Then
+
+                    ' *** BREAKAWAY ***
+                    'Chance of breakaway based on rusher's avg / skill
+                    If d100% <= 50 Then
+                        'Smaller yardage intervals
+                        playYds = Int(Rnd(1) * brkawayYds(rushBase, 1)) + brkawayYds(rushBase, 2)
+                    Else
+                        'Bigger bgains
+                        playYds = Int(Rnd(1) * brkawayYds(rushBase, 3)) + brkawayYds(rushBase, 4)
+                    End If
+
+                Else
+
+                    If playCall = 4 Or playCall = 5 Then
+                        'Sweep / Option
+                        I5 = 1
+                    Else
+                        I5 = 0
+                    End If
+
+                    Call Rolld100(runRoll)
+
+                    'Find index for assigning yardage
+                    I6 = 0
+                    Do Until I6 > 13 Or runRoll <= stdRunYds(I5, I6)
+                        I6 = I6 + 1
+                    Loop
+
+                    ' Safeguard in case d100% exceeds the maximum cumulative value in the row
+                    If I6 > 14 Then I6 = 14
+
+                    ' Map the final index to yards gained
+                    playYds = I6 - 5
+
+                    'Adjust gain based on rusher's avg / skill
+                    If d100% <= rushModifier(0, rushBase) Then
+                        playYds = playYds + rushModifier(1, rushBase)
+                    End If
+
+                End If
+
+            End If
+
+        End If 'Done checking coverage
+
+    Else
+        'rushBase = 39 +
+        playYds = Int(Rnd(1) * 48) + 1
+
+        Select Case playYds
+
+            Case 1 To 44
+                playYds = (Int(Rnd(1) * 11) - 1) - (((18 - rushBase) * 2) / 10)
+
+            Case 45
+                playYds = Int(Rnd(1) * 2 * rushBase) + 1
+
+            Case 46 To 47
+                playYds = Int(Rnd(1) * rushBase) + 1
+
+            Case 48
+                playYds = Int(Rnd(1) * 5 * rushBase) + 1
+
+        End Select
+
+    End If
+
+    GetRushYardage = playYds
+
+End Function
+
+
+'----------------------------------------
 '   GetPlaySequencingModifier Function
 '----------------------------------------
 'Returns an adjustment value for a team's
@@ -26343,6 +26392,45 @@ Function KOTouchedOOBFraction# ()
         KOTouchedOOBFraction# = KO_OOB_LO# + Sqr(u * (KO_OOB_HI# - KO_OOB_LO#) * (KO_OOB_PEAK# - KO_OOB_LO#))
     Else
         KOTouchedOOBFraction# = KO_OOB_HI# - Sqr((1 - u) * (KO_OOB_HI# - KO_OOB_LO#) * (KO_OOB_HI# - KO_OOB_PEAK#))
+    End If
+
+End Function
+
+
+'----------------------------------------
+'      OffenseAttacksRight% Function
+'----------------------------------------
+Function OffenseAttacksRight% ()
+
+    'Which way the offense (P1) is moving on the field display: 1 = right, 0 = left
+    If isOT = 1 And overtimeOpt >= 3 And overtimeOpt <= 5 Then
+        'College overtime: both possessions attack the end chosen for the period
+        OffenseAttacksRight% = otEndDir
+    Else
+        'Home team moves right in odd quarters, visiting team in even quarters
+        OffenseAttacksRight% = TeamDirection(P1, quarter)
+    End If
+
+End Function
+
+
+'----------------------------------------
+'     patEnforcementChance% Function
+'----------------------------------------
+Function OTTwoPointRequired% ()
+    'College overtime: after a touchdown only a 2-point try is allowed
+    '(this also covers the alternating 2-point rounds, which start later)
+    '  Option 3 (1996-2018): from the 3rd OT (quarter 7); rule adopted for 1997
+    '  Option 4 (2019-2020): from the 3rd OT (quarter 7); alternating from the 5th
+    '  Option 5 (2021+):     from the 2nd OT (quarter 6); alternating from the 3rd
+    OTTwoPointRequired% = 0
+
+    If isOT = 1 Then
+        If (overtimeOpt = 3 And quarter >= 7 And teamYears(impactTeam) >= 1997) Or _
+           (overtimeOpt = 4 And quarter >= 7) Or _
+           (overtimeOpt = 5 And quarter >= 6) Then
+            OTTwoPointRequired% = 1
+        End If
     End If
 
 End Function
@@ -26844,6 +26932,19 @@ Function ShouldUseQuickPassing% ()
 End Function
 
 
+'----------------------------------------
+'          ShownYards% Function
+'----------------------------------------
+' Displays a whole-yard gain for any
+' play-by-play. Uses the difference between
+' the spots as the field display rounds them
+' (how official scorers count yardage)
+Function ShownYards% (startYL!, gain!)
+
+    ShownYards% = RoundHalfUp%(startYL! + gain!) - RoundHalfUp%(startYL!)
+
+End Function
+
 
 '----------------------------------------
 '         SpotPhraseStr$ Function
@@ -26987,9 +27088,8 @@ End Function
 'gained into unique PBP based on gains.
 Function YardageResultStr$ (prefix$, zeroLittlePhrase$, zeroLinePhrase$)
 
-    Dim roundedGain
-    Dim displayGain As Single
-    Dim gainVerb$, loseVerb$, resultStr$
+    Dim shownGain
+    Dim gainVerb$, loseVerb$, resultStr$, yardText$
 
     If d100% < 50 Then
         gainVerb$ = "GAINS"
@@ -26999,20 +27099,20 @@ Function YardageResultStr$ (prefix$, zeroLittlePhrase$, zeroLinePhrase$)
         loseVerb$ = "LOST"
     End If
 
-    If ydsGained < 0 Then
-        displayGain = -ydsGained
+    'Whole-yard gain as the spots show it
+    If IsTouchdown(ydsGained + ydLine) Then
+        'Touchdown is only worth yards left on the field
+        '(a score from inside the 1 counts as 1 yard)
+        shownGain = ShownYards%(ydLine, 100 - ydLine)
+        If shownGain < 1 Then shownGain = 1
     Else
-        If IsTouchdown(ydsGained + ydLine) Then
-            'Touchdown is only worth yards left on the field
-            displayGain = 100 - ydLine
-        Else
-            displayGain = ydsGained
-        End If
+        shownGain = ShownYards%(ydLine, ydsGained)
     End If
 
-    If CInt(Abs(displayGain)) = 0 Then
+    If shownGain = 0 Then
 
-        If d100% > 50 Then
+        '"Gains a little" only when he actually moved forward
+        If ydsGained > 0 And d100% > 50 Then
             resultStr$ = prefix$ + " " + gainVerb$ + " " + zeroLittlePhrase$
         Else
             resultStr$ = prefix$ + " " + zeroLinePhrase$ + " THE LINE OF SCRIMMAGE"
@@ -27020,17 +27120,15 @@ Function YardageResultStr$ (prefix$, zeroLittlePhrase$, zeroLinePhrase$)
 
     Else
 
-        If ydsGained < 0 Then
-            resultStr$ = prefix$ + " " + loseVerb$ + " " + YardsGainedStr$(displayGain)
-        Else
-            resultStr$ = prefix$ + " " + gainVerb$ + " " + YardsGainedStr$(displayGain)
-        End If
+        yardText$ = YardsGainedStr$(Abs(shownGain))
 
-        If CInt(displayGain) = 1 Then
-            resultStr$ = resultStr$ + " YARD"
+        If shownGain < 0 Then
+            resultStr$ = prefix$ + " " + loseVerb$
         Else
-            resultStr$ = resultStr$ + " YARDS"
+            resultStr$ = prefix$ + " " + gainVerb$
         End If
+        
+        resultStr$ = resultStr$ + " " + yardText$ + YardUnit$(yardText$)
 
     End If
 
@@ -27098,6 +27196,23 @@ Function YardsGainedStr$ (sourceYds!)
     If tenths < 0 Then decStr = "-" + decStr
 
     YardsGainedStr$ = decStr
+
+End Function
+
+
+'----------------------------------------
+'           YardUnit$ Function
+'----------------------------------------
+'This function prints the word "yard" as
+'either singular or plural for a whole-yard
+'string
+Function YardUnit$ (yardString$)
+
+    If yardString$ = "1" Then
+        YardUnit$ = " YARD"
+    Else
+        YardUnit$ = " YARDS"
+    End If
 
 End Function
 
