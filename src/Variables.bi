@@ -438,7 +438,6 @@ Dim Shared playCall, playContext, playerMode, playerOpt
 Dim Shared playResultSafety, playResultTD, playType
 
 
-
 'playSegment is where this play is in the natural order of a down.
 ' This is used to make time runoff accurate when plays end.
 ' Corresponding values and associated runoff are detailed in the

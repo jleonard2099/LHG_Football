@@ -120,12 +120,15 @@ Function String.Find& (Content As String, Search As String, CountTo As Long)
     If Search$ = "" Then Exit Function
     p = InStr(Content$, Search$)
     l = Len(Search$)
+
     Do While p& > 0
         Count = Count + 1
         If CountTo = Count Then String.Find = p: Exit Function
         p = InStr(p + l, Content$, Search$)
     Loop
+
     If CountTo = 0 Then String.Find = Count
+
 End Function
 
 
@@ -143,6 +146,7 @@ Function String.Replace$ (content$, from$, to$)
     $Checking:Off
     Dim As Long mp, pp, found
     Dim m As _MEM
+
     found = String.Find(content$, from$, 0)
     flen& = Len(from$): tlen& = Len(to$)
 
@@ -153,8 +157,10 @@ Function String.Replace$ (content$, from$, to$)
         _MemPut m, m.OFFSET + mp, to$: mp = mp + tlen&: pp = p& + flen&
         p& = InStr(p& + flen&, content$, from$)
     Loop
+
     _MemPut m, m.OFFSET + mp, Mid$(content$, pp): mp = mp + Len(Mid$(content$, pp))
     content2$ = Space$(mp): _MemGet m, m.OFFSET, content2$: _MemFree m
     String.Replace$ = content2$
     $Checking:On
+
 End Function
