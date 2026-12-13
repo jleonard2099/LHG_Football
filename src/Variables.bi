@@ -388,10 +388,7 @@ Dim actualAttendance&, avgAttendance&
 
 Dim pendingPenString$, scheduleFile$
 
-Dim blitzCovAdj(5, 10, 14)
 Dim hasRunFF(1), hasRunRBPass(1), hasRunRev(1)
-
-Dim playActAdj(2, 21)
 
 Dim Shared I4 As Single
 Dim Shared catchYL!, evalYdLine!
@@ -401,7 +398,7 @@ Dim Shared kickYL!, playYdLine!
 ' Shared / Global
 
 'BW = black & white; as in, set to 1 and the game will lose all color
-Dim Shared autoPlay, avgRecYds
+Dim Shared afterConv, autoPlay, avgRecYds
 Dim Shared ballFumbled, BW
 Dim Shared catchPctSuccess, chainStart, chainEnd
 Dim Shared checkFumbRev, chosenPlay
@@ -416,7 +413,7 @@ Dim Shared endAllGames, endYds, endZone, expCompPct
 Dim Shared fgAttLine, fgSuccessChance, ffPctSuccess
 Dim Shared firstDownClockOpt, fleaFlicker, foulLine
 Dim Shared fumbTeam, fumbleRoll, fumbleChance, fumbPlayType, fumbleRating
-Dim Shared gameLoc, gameOver, goalLnYdAdj, goalPostAdj, halfTime
+Dim Shared gameLoc, gameOver, goalPostAdj, halfTime
 Dim Shared halfbackPass, impactTeam, intChance, intRetPenalty
 
 Dim Shared intPrevLongYds, intRetTDCredited
@@ -424,7 +421,7 @@ Dim Shared intPrevLongYds, intRetTDCredited
 'These all seem to only be used for loops, but it is difficult to confirm
 Dim Shared I1, I3, I5, I6, I7, I8
 Dim Shared intDefPlayer, intFoulPending, intOnPlay, intQBCredited
-Dim Shared isOffsides, isOT, isRetBase, isSack
+Dim Shared isOffsides, isOT, isRetBase, isReverse, isSack
 Dim Shared kickDist, kickPending, kickRetIdx
 Dim Shared kneelPlay, kneelCalled
 Dim Shared kickingTeam
@@ -456,7 +453,7 @@ Dim Shared ruleOptColl, ruleOptPro, ruleOptType
 Dim Shared rushBase, rushEra
 Dim Shared scoreX0, scorePenaltyType, snapD, snapP1
 Dim Shared sndOpt, startYds, useTicker, windScreenDir
-Dim Shared toBeforeSnap, totalSTPenalties
+Dim Shared tdPenalty, toBeforeSnap, totalSTPenalties
 Dim Shared windCmpAdj, windFavorTeam
 	
 'The below 2 variables are related to scout report
@@ -486,8 +483,9 @@ Dim Shared recLongRec!(1, 20), recLongFG!(1, 1), recLongInt!(1, 0 To 9), recLong
 Dim Shared recLongPR!(0 To 1, 0 To 2)
 
 Dim Shared activeKicker(1)
+Dim Shared blitzCovAdj(5, 10, 14)
 Dim Shared defInts(1), defSacks(1)
-Dim Shared defYdAdj(1 To 7, 1 To 12)
+Dim Shared defYdAdj(1 To 7, 1 To 13)
 Dim Shared defYdAdjEraA(1 To 7, 1 To 12), defYdAdjEraB(1 To 7, 1 To 12)
 Dim Shared gameInts(1, 9, 2), gameStatsPlayer(1, 13, 17), gameStatsTeam(1, 36)
 Dim Shared gameLongFGAtt(1, 1), gameLongKRYds(0 To 1, 0 To 2)
@@ -499,7 +497,7 @@ Dim Shared kickerFGPct(1, 1), kickerFGContrib(1, 1), kickerPATPct(1, 1), kickerP
 Dim Shared krNumRet(1, 2), krYdsPerRet(1, 2)
 Dim Shared leagRat_GAME(1, 7), nbrPossOT(1), otTDs(0 To 1)
 Dim Shared passCovAdj(3, 10, 11), passFakeSuccess(0 To 2)
-Dim Shared playerFGA(1, 1, 4), playerFGM(1, 1, 4)
+Dim Shared playActAdj(2, 21), playerFGA(1, 1, 4), playerFGM(1, 1, 4)
 Dim Shared playerInts(1, 9), playerSacks(1, 14)
 Dim Shared prNumRet(1, 2), prYdsPerRet(1, 2)
 Dim Shared qbNumber(1)

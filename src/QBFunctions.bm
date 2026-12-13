@@ -1,4 +1,60 @@
 '----------------------------------------
+'    AdjustCollegeQBRushAvg Subroutine
+'----------------------------------------
+'This routine should be called once at 
+'	the end of ReadGameTeam for each team
+'	that is being loaded. It replaces each 
+'	QB's rushing average with his average 
+'	for NON-SACK carries (as the file avg.
+'	 has sacks blended in, which in the
+'	game are unique outcomes)
+'Averages are stored as yards / .3, 
+'	so we need to convert in and out.
+Sub AdjustCollegeQBRushAvg (gameIdx)
+
+    Dim slotRB, slotQB, isQB, sackShare!, fileAvg!, newAvg!, oldStored, dbgFile
+
+    If ruleOptType = 0 Then
+
+        For slotRB = 0 To 9
+
+            'Is this runner one of the team's QBs? (skip empty slots and the OTHERS pool)
+            isQB = 0
+            If rbacks$(gameIdx, slotRB) <> "" And RTrim$(rbacks$(gameIdx, slotRB)) <> "OTHERS" Then
+                For slotQB = 0 To 3
+                    If qbacks$(gameIdx, slotQB) = rbacks$(gameIdx, slotRB) Then isQB = 1
+                Next slotQB
+            End If
+
+            If isQB = 1 Then
+
+                sackShare! = CollegeQBSackShareFor!(rbacks$(gameIdx, slotRB), gameIdx)
+
+                If sackShare! > 0 Then
+
+                    oldStored = rbRushAvg(gameIdx, slotRB)
+                    fileAvg! = oldStored * .3
+                    newAvg! = CollegeQBRushAvgFix!(fileAvg!, sackShare!)
+                    rbRushAvg(gameIdx, slotRB) = CInt(newAvg! / .3)
+
+                    'DEBUG - remove later
+                    dbgFile = FreeFile
+                    Open "TEAMDBG.TXT" For Append As #dbgFile
+                    Print #dbgFile, "LIVE FIX "; rbacks$(gameIdx, slotRB); " sack%="; CInt(sackShare! * 100); " avg "; fileAvg!; "->"; newAvg!; " stored "; oldStored; "->"; rbRushAvg(gameIdx, slotRB)
+                    Close #dbgFile
+
+                End If
+
+            End If
+
+        Next slotRB
+
+    End If
+
+End Sub
+
+
+'----------------------------------------
 '      QBRating_Expanded Subroutine
 '----------------------------------------
 'This routine calculates a QB's rating
@@ -317,6 +373,182 @@ End Sub
 
 
 '----------------------------------------
+'      CollegeQBPassShare! Function
+'----------------------------------------	
+'This function returns the QB's share of 
+'	his team's pass attempts as a decimal
+'	% (between 0 - 1).
+'qbNumAtt - cumulative, so his share is 
+'	his value minus the QB before him.
+'Returns 0 if he is not in the QB list.
+Function CollegeQBPassShare! (targetQB$, currTeam)
+
+    Dim passShare!, slot, found
+
+    passShare! = 0
+    slot = 0
+    found = 0
+
+    Do
+        If qbacks$(currTeam, slot) = targetQB$ Then
+            found = 1
+            If slot = 0 Then
+                passShare! = qbNumAtt(currTeam, 0) / 100
+            Else
+                passShare! = (qbNumAtt(currTeam, slot) - qbNumAtt(currTeam, slot - 1)) / 100
+            End If
+        End If
+        slot = slot + 1
+    Loop Until found = 1 Or slot > 3
+
+    CollegeQBPassShare! = passShare!
+
+End Function
+
+
+'----------------------------------------
+'      CollegeQBRushAvgFix! Function
+'----------------------------------------	
+'This function returns the sack share of 
+'	this QB's carries, worked out from 
+'	the team file values.
+'It returns -1 (leave him alone) for the 
+'	"OTHERS" pool or unusable inputs.
+Function CollegeQBSackShareFor! (targetQB$, currTeam)
+
+    Dim result!
+
+    result! = -1
+
+    If RTrim$(targetQB$) <> "OTHERS" Then
+        result! = CollegeQBSackShare!(CollegeQBPassShare!(targetQB$, currTeam), GetQBRushPctFile%(targetQB$, currTeam) / 100, leagRat_GAME(currTeam, 7) / 100, leagRat_GAME(currTeam, 5))
+    End If
+
+    CollegeQBSackShareFor! = result!
+
+End Function
+
+
+'----------------------------------------
+'      CollegeQBRushAvgFix! Function
+'----------------------------------------	
+'This function returns the QB's average 
+'	yards per rush, excluding sacks.
+'
+'	fileAvg!   = the average in the team 
+'		file, in yards (stored value x .3)
+'	sackShare! = share of his carries that were 
+'		sacks, from CollegeQBSackShare!
+'
+'The manual builds rushing average as:
+'  (yards + 4 x .14 x att) / (att x .86)
+'It assumes sacks are 14% of a QB's carries,
+'and each happening at 4 yards each. This 
+'may have been accurate in the past.
+'In real world data now, sacks are more 
+'	often (about 9% to 40% of carries) and 
+'	cost more yards (~7), so the file 
+'	average blends in sack losses, and 
+'	the sim then takes a sack on its own 
+'	as well. This routine backs the sacks 
+'	out for a realistic average to use 
+'	when actually rushing / scrambling
+'
+'yards per carry = .86 x fileAvg - .56
+'	(.56 = 4 yards x .14, the yards the manual added back)
+'   yards per carry = nonSackAvg x (1 - s) - sackYds x s
+'   nonSackAvg = (.86 x fileAvg + sackYds x s - .56) / (1 - s)
+Function CollegeQBRushAvgFix! (fileAvg!, sackShare!)
+
+	Dim sackYds!, fixed!
+
+	'Avg. yards removed on a college QB sack (Run 2: -7.11).
+	'Real sacks cost ~5.5 - 7. Using the sim's own number 
+	'makes the sim's total yards match the file. 
+	'If the sack yardage in the sim is changed, 
+	'change this number to match.
+
+    sackYds! = 7.1
+    fixed! = fileAvg!
+
+    If sackShare! > 0 Then
+
+		'The data file's average includes sack losses, 
+		'so the non-sack average can never be lower than it. 
+		'	(Keeps strong rushers like Hurts unchanged)
+        fixed! = (.86 * fileAvg! + sackYds! * sackShare! - .56) / (1 - sackShare!)
+
+        If fixed! < fileAvg! Then 
+			fixed! = fileAvg!
+		End If
+
+        'Ceiling of 12 yards per carry to offset bad data
+        If fixed! > 12 Then 
+			fixed! = 12
+		End If
+
+    End If
+
+    CollegeQBRushAvgFix! = fixed!
+
+End Function
+
+
+'----------------------------------------
+'      CollegeQBSackShare! Function
+'----------------------------------------
+'This function is for adjusting a QB's rush
+'average based on how sacks are recorded.
+'In college stats, a sack counts as a QB rush, 
+'so the team file's QB carries include his sacks. 
+'Here we estimate what share of his carries were 
+'really sacks, so we can adjust.
+'	qbPass!   = QB's contribution of passes
+'	qbRush!   = QB's contribution of rushes
+'	teamRush! = team rushes as share of plays
+'	sackNum   = offense sack number 
+'		(sacks per 100 of sacks + attempts)
+'
+'The sanity limits below skip bad or missing data (result stays 0):
+'  teamRush! - between 0.2 and 0.8 (real 
+'		teams run 40% to 65% of plays)
+'  sackNum - between 1 and 29 (a sack number 
+'		of 30+ is not real)
+Function CollegeQBSackShare! (qbPass!, qbRush!, teamRush!, sackNum)
+
+    Dim sackShare!, sacksPerPlay!, carriesPerPlay!
+
+    '-1 = "inputs not usable, leave this QB alone". 
+	'A valid estimate is 0 or more.
+    sackShare! = -1
+	
+    If qbRush! > 0 And teamRush! > .2 And teamRush! < .8 And sackNum > 0 And sackNum < 30 Then 
+
+		'Pass attempts per play, as decimal % = (1 - teamRush!)
+        '   sackNum / (100 - sackNum) = sacks per pass attempt.
+        '	qbPass! = this QB's sacks per play.
+        sacksPerPlay! = (1 - teamRush!) * sackNum / (100 - sackNum) * qbPass!
+
+        'Data files record a college QB's carries at 86% of real 
+		'(the manual's 14% cut). Dividing by .86 puts his carries 
+		'(sacks included) back to real.
+        carriesPerPlay! = qbRush! * teamRush! / .86
+
+        sackShare! = sacksPerPlay! / carriesPerPlay!
+
+        'Cap percentage of carries as sacks to 60% (guards against bad input)
+        If sackShare! > .6 Then 
+			sackShare! = .6
+		End If
+
+    End If
+
+    CollegeQBSackShare! = sackShare!
+
+End Function
+
+
+'----------------------------------------
 '          GetQBName$ Function
 '----------------------------------------
 'This subroutine gives the user an over-
@@ -431,127 +663,26 @@ End Function
 
 
 '----------------------------------------
-'         GetQBRushPct% Function
+'         GetQBKeepPct% Function
 '----------------------------------------
-'This function loops through all of the
-'team rushes to calculate the specific %
-'that the designated QB has contributed
-'This function works specifically with
-'the game utilities.
-Function GetQBRushPct% (targetQB$)
+'Chance (%) that a QB picked as the runner keeps the ball
+'instead of the play being changed to a pass.
+' Rating 1 - 5: never keep the ball (scrambles, sacks and sneaks 
+'supply the carries)
+' Rating 6 = 10%, 7 = 20%, 8 = 30%, 9 = 40%
+Function GetQBKeepPct% (mobility)
 
-    Shared rushContrib()
+	keepPct = (mobility - 5) * 10
 
-    Shared rbName$()
+    If keepPct < 0 Then
+        keepPct = 0
+    End If
 
-    'Determine a suggested mobility rating
-    previousContrib = 0
+    If keepPct > 20 Then
+        keepPct = 20
+    End If
 
-    'we need a value in case we don't find the QB
-    qbRushContrib = 0
-
-    'For currRB = 0 To 9
-
-        'currContrib = rushContrib(currRB)
-
-        'Check for QB as a runner
-        'If rbName$(currRB) = targetQB$ Then
-
-            'Determine QB's individual rushing contributions
-            'qbRushContrib = currContrib - previousContrib
-
-            'Exit For
-
-        'End If
-
-        'If currContrib <> 0 Then previousContrib = currContrib
-
-    'Next
-
-    currRB = 0
-    found = 0
-
-    Do
-        currContrib = rushContrib(currRB)
-
-        'Check for QB as a runner
-        If rbName$(currRB) = targetQB$ Then
-
-            'Determine QB's individual rushing contributions
-            qbRushContrib = currContrib - previousContrib
-            found = 1
-
-        Else
-            If currContrib <> 0 Then previousContrib = currContrib
-        End If
-
-        currRB = currRB + 1
-
-    Loop Until found = 1 Or currRB > 9
-
-    GetQBRushPct% = qbRushContrib
-
-End Function
-
-
-'----------------------------------------
-'    GetQBRushPctGame% Function
-'----------------------------------------
-'This function loops through all of the
-'team rushes to calculate the specific %
-'that the designated QB has contributed
-'This function works specifically with
-'the game's 2-dimensional arrays that
-'store values for each team
-Function GetQBRushPctGame% (targetQB$, currTeam)
-
-    'Determine a suggested mobility rating
-    previousContrib = 0
-
-    'we need a value in case we don't find the QB
-    qbRushContrib = 0
-
-    'For currRB = 0 To 9
-
-        'currContrib = rbRushContrib(currTeam, currRB)
-
-        'Check for QB as a runner
-        'If rbacks$(currTeam, currRB) = targetQB$ Then
-
-            'Determine QB's individual rushing contributions
-            'qbRushContrib = currContrib - previousContrib
-
-            'Exit For
-
-        'End If
-
-        'If currContrib <> 0 Then previousContrib = currContrib
-
-    'Next
-
-    currRB = 0
-    found = 0
-
-    Do
-        currContrib = rbRushContrib(currTeam, currRB)
-
-        'Check for QB as a runner
-        If rbacks$(currTeam, currRB) = targetQB$ Then
-
-            'Determine QB's individual rushing contributions
-            qbRushContrib = currContrib - previousContrib
-            found = 1
-
-        Else
-            If currContrib <> 0 Then previousContrib = currContrib
-        End If
-
-        currRB = currRB + 1
-
-    Loop Until found = 1 Or currRB > 9
-
-
-    GetQBRushPctGame% = qbRushContrib
+    GetQBKeepPct% = keepPct
 
 End Function
 
@@ -704,5 +835,203 @@ Function QBRating! (qbIdx, teamType)
     End Select
 
     QBRating! = ratingsQB!(qbIdx, 7)
+
+End Function
+
+
+'----------------------------------------
+'         GetQBRushPct% Function
+'----------------------------------------
+'This function loops through all of the
+'team rushes to calculate the specific %
+'that the designated QB has contributed
+'This function works specifically with
+'the game utilities.
+Function GetQBRushPct% (targetQB$)
+
+    Shared rushContrib()
+
+    Shared rbName$()
+
+    'Determine a suggested mobility rating
+    previousContrib = 0
+
+    'we need a value in case we don't find the QB
+    qbRushContrib = 0
+
+    'For currRB = 0 To 9
+
+        'currContrib = rushContrib(currRB)
+
+        'Check for QB as a runner
+        'If rbName$(currRB) = targetQB$ Then
+
+            'Determine QB's individual rushing contributions
+            'qbRushContrib = currContrib - previousContrib
+
+            'Exit For
+
+        'End If
+
+        'If currContrib <> 0 Then previousContrib = currContrib
+
+    'Next
+
+    currRB = 0
+    found = 0
+
+    Do
+        currContrib = rushContrib(currRB)
+
+        'Check for QB as a runner
+        If rbName$(currRB) = targetQB$ Then
+
+            'Determine QB's individual rushing contributions
+            qbRushContrib = currContrib - previousContrib
+            found = 1
+
+        Else
+            If currContrib <> 0 Then previousContrib = currContrib
+        End If
+
+        currRB = currRB + 1
+
+    Loop Until found = 1 Or currRB > 9
+
+    GetQBRushPct% = qbRushContrib
+
+End Function
+
+
+'----------------------------------------
+'       GetQBRushPctFile% Function
+'----------------------------------------
+'This function loops through all of the
+'team rushes to calculate the specific %
+'that the designated QB has contributed
+'This function works specifically with
+'the game's 2-dimensional arrays that
+'store values for each team
+Function GetQBRushPctFile% (targetQB$, currTeam)
+
+    'Determine a suggested mobility rating
+    previousContrib = 0
+
+    'we need a value in case we don't find the QB
+    qbRushContrib = 0
+
+    'For currRB = 0 To 9
+
+        'currContrib = rbRushContrib(currTeam, currRB)
+
+        'Check for QB as a runner
+        'If rbacks$(currTeam, currRB) = targetQB$ Then
+
+            'Determine QB's individual rushing contributions
+            'qbRushContrib = currContrib - previousContrib
+
+            'Exit For
+
+        'End If
+
+        'If currContrib <> 0 Then previousContrib = currContrib
+
+    'Next
+
+    currRB = 0
+    found = 0
+
+    Do
+        currContrib = rbRushContrib(currTeam, currRB)
+
+        'Check for QB as a runner
+        If rbacks$(currTeam, currRB) = targetQB$ Then
+
+            'Determine QB's individual rushing contributions
+            qbRushContrib = currContrib - previousContrib
+            found = 1
+
+        Else
+            If currContrib <> 0 Then previousContrib = currContrib
+        End If
+
+        currRB = currRB + 1
+
+    Loop Until found = 1 Or currRB > 9
+
+    GetQBRushPctFile% = qbRushContrib
+
+End Function
+
+
+'----------------------------------------
+'       GetQBRushPctGame% Function
+'----------------------------------------
+'This function determines the QB's share 
+'	of team rushes, used for mobility rating.
+'College files count sacks as QB rushes, 
+'	and record a QB's carries at 86% of real. 
+'	Therefore, the file share is corrected to 
+'	his share of NON-SACK carries:  
+'		file share x (1 - sack share) / .86
+'Pro files, the OTHERS pool and unusable inputs 
+'	return the file data share as stored.
+Function GetQBRushPctGame% (targetQB$, currTeam)
+
+    Dim fileShare, gameShare, sackShare!
+
+    fileShare = GetQBRushPctFile%(targetQB$, currTeam)
+    gameShare = fileShare
+
+    If ruleOptType = 0 And fileShare > 0 Then
+        sackShare! = CollegeQBSackShareFor!(targetQB$, currTeam)
+        If sackShare! >= 0 Then
+            gameShare = CInt(fileShare * (1 - sackShare!) / .86)
+        End If
+    End If
+
+    GetQBRushPctGame% = gameShare
+
+End Function
+
+
+'----------------------------------------
+'    GetQBScrambleYdsBucket% Function
+'----------------------------------------
+'roll = d100
+'qbAvg! = qbRushAvg! (the stored value, average / .3)
+'1 = 1-2 yds, 2 = 3-9, 3 = 11-17, 4 = 21-34
+Function GetQBScrambleYdsBucket% (qbAvg!)
+
+	Call Rolld100(roll)
+
+    lowPct! = 41.5 - 1.14 * qbAvg!
+
+    If lowPct! < 10 Then lowPct! = 10
+    If lowPct! > 50 Then lowPct! = 50
+
+    midPct! = -6.3 + 1.185 * qbAvg!
+    If midPct! < 5 Then midPct! = 5
+    If midPct! > 25 Then midPct! = 25
+
+    longPct! = -3.8 + .405 * qbAvg!
+    If longPct! < 1 Then longPct! = 1
+    If longPct! > 7 Then longPct! = 7
+
+    If roll <= lowPct! Then
+        bucket = 1
+    Else
+        If roll <= 100 - midPct! - longPct! Then
+            bucket = 2
+        Else
+            If roll <= 100 - longPct! Then
+                bucket = 3
+            Else
+                bucket = 4
+            End If
+        End If
+    End If
+
+    GetQBScrambleYdsBucket% = bucket
 
 End Function

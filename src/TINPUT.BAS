@@ -7,6 +7,8 @@ Sub InputTeam ()
 
     Dim rushAvgRaw!(9), puntAvgRaw!(1)
 
+	Shared teamAttendance&
+
     Shared leagueRatings(), teamRatings()
 
     Shared rushContrib(), rushAvg(), rbRecepts(), rbRecAvg()
@@ -1036,7 +1038,7 @@ Sub InputTeam ()
             leagueRatings(1) = leagueRatings(1) + defPwrAdj
         End If
 
-        Call SaveTeam(team$, mascot$, teamYear$, teamNumber, teamAttendance&)
+        Call SaveTeam(team$, mascot$, teamYear$, teamNumber)
 
         Cls
 
@@ -1060,9 +1062,11 @@ End Sub
 'This subroutine saves the modifed team
 'data (from corresponding arrays) to an
 'appropriate spot in the select team file
-Sub SaveTeam (team$, mascot$, teamYear$, teamNumber, teamAttendance&)
+Sub SaveTeam (team$, mascot$, teamYear$, teamNumber)
 
     Shared ydsCompAdj
+
+	Shared teamAttendance&
 
     Shared mascot$, stadium$
 
@@ -1228,4 +1232,3 @@ Sub SaveTeam (team$, mascot$, teamYear$, teamNumber, teamAttendance&)
     puntAvg(0) = 0
 
 End Sub
-

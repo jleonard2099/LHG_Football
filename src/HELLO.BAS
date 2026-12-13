@@ -6,7 +6,7 @@ Const MAX_FILES = 10240
 Const MAX_CAREER_YEARS = 15
 Const MAX_CONFERENCES = 40
 Const MAX_SCHED_STATS = 120
-Const MAX_SCHEDULE_GAMES = 2000
+Const MAX_SCHEDULE_GAMES = 5000
 Const MAX_TOURNAMENT_GAMES = 200
 Const MAX_TEAMS = 1000
 'optimium = 1048576 (but slows code)
@@ -58,6 +58,7 @@ DefInt A-Z
 '$Include: 'BoxRoutines.bi'
 '$Include: 'FileTeamSelection.bi'
 '$Include: 'Variables.bi'
+
 '$Include: 'MainRoutines.bi'
 '$Include: 'TITLE.bi'
 
@@ -206,7 +207,7 @@ Data -8,-8,-4,-4,-8,-8,-6,-8,-4,-8,-4: ' Sack Hitch
 Data -4,-4,0,0,-8,-8,-2,-2,0,0,2: ' Sack Short Pass
 Data 0,0,-2,-2,2,-6,3,3,13,13,23: ' Sack Med Pass
 Data 4,4,0,0,8,-4,13,13,23,23,33: ' Sack Long Pass
-Data -8,-8,-8,-4,-8,-8,-4,-4,0,0,3: ' Sack SCRN
+Data -8,-8,-8,-4,-8,-8,-4,-4,0,0,3: ' Sack Screen Pass
 Data 0,0,-2,-2,2,-4,13,13,23,23,33: ' Sack Med Play Act
 Data 4,4,0,0,8,-2,23,23,33,33,43: ' Sack Long Play Act
 Data -4,-4,-2,-2,2,-6,0,0,3,3,13: ' Sack Sideline
@@ -663,8 +664,6 @@ Errhandler:
 Open cfgPath$ + "errlog" For Append As #10
 Print #10, "An error occurred. Please contact support with the following information:"
 Print #10, "Error #"; Err; "on program file line"; _ErrorLine
-Print #10, "scoringPlays index 1 = "; scoringPlays(I, 1)
-Print #10, "scoringPlays index 2 = "; scoringPlays(I, 2)
 
 If _InclErrorLine Then
     Print #10, "    in module "; _InclErrorFile$; " line "; _InclErrorLine
@@ -3558,7 +3557,11 @@ Sub FOOTBALL ()
             Call PASSBALL(playDir)
 
             Call Rolld100(sackRoll)
-            sackChance = passCovAdj(3, playCall - 8, coverage) + leagRat_GAME(P1, 5) + leagRat_GAME(D, 6) + 1
+
+            'Team ratings and passCovAdj alone leaves sacks coming in too rare.
+            'sackEraAdj inflates them to occur at their actual %'s
+            sackEraAdj = 5
+            sackChance = passCovAdj(3, playCall - 8, coverage) + leagRat_GAME(P1, 5) + leagRat_GAME(D, 6) + sackEraAdj
             screenSackRoll = Int(Rnd(1) * 1000) + 1
 
             'SACKED
@@ -3616,6 +3619,8 @@ Sub FOOTBALL ()
             'FORCED TO SCRAMBLE / RUN
             Call Rolld100(scrambleRoll)
 
+            'Print #11, "SCRAMBLE CHECK: playCall="; playCall; " roll="; scrambleRoll; " chance="; scrambleChance(GetQBRushPct%(qbacks$(P1, qbNumber(P1)))); " mob="; qbMobility(P1)
+
             'Determine chance of QB scramble / run
             If playCall <> 13 And scrambleRoll <= scrambleChance(GetQBRushPct%(qbacks$(P1, qbNumber(P1)))) Then
 
@@ -3649,29 +3654,26 @@ Sub FOOTBALL ()
                 Else
 
                     'QB is a rusher
-                    Call Rolld100(RN0)
+                    scrambleIntvl = GetQBScrambleYdsBucket%(qbRushAvg!)
 
-                    Select Case RN0
+                    Select Case scrambleIntvl
 
-                        Case 1 To 35
-                            '0 - 2 yards
-                            qbRushMin = 0
-                            qbRushMax = 3
-
-                        Case 36 To 75
-                            '3 - 10 yards
-                            qbRushMin = 2
-                            qbRushMax = (qbRushAvg! * 3) / 4
-
-                        Case 76 To 90
-                            '11 - 20 yards
-                            qbRushMin = 7
-                            qbRushMax = (qbRushAvg! * 3) / 2
-
-                        Case 91 To 100
-                            '20+ yards
-                            qbRushMin = 17
-                            qbRushMax = qbRushAvg! + 9
+                        Case 1
+                            '1 - 2 yards
+                            qbRushMin = 1
+                            qbRushMax = 2
+                        Case 2
+                            '3 - 9 yards
+                            qbRushMin = 3
+                            qbRushMax = 7
+                        Case 3
+                            '11 - 17 yards
+                            qbRushMin = 11
+                            qbRushMax = 7
+                        Case 4
+                            '21 - 34 yards
+                            qbRushMin = 21
+                            qbRushMax = 14
 
                     End Select
 
@@ -5730,16 +5732,17 @@ Sub FOOTBALL ()
                                     'Off always kicks off to Def
                                     Call CHANGEPOSS
 
+                                    'Pro 1994+ - spot of the kick (7 yards behind the line)
+                                    If ruleOptType >= 1 And ruleOptPro >= 4 Then
+                                        ydLine = ydLine - 7
+                                    End If
+
                                     'Pro 1974+ | NCAA 1978 +
                                     'Scrimmage outside the 20
                                     If ydLine <= (80 - YDS_TOLERANCE!) And ( _
                                         (ruleOptType >= 1 And ruleOptPro >= 2) Or _
                                         (ruleOptType = 0 And ruleOptColl >= 1 And teamYears(impactTeam) >= 1978) _
                                         ) Then
-                                        If ruleOptType >= 1 And ruleOptPro >= 4 Then
-                                            'Pro 1994+ - spot of the kick
-                                            ydLine = ydLine - 7
-                                        End If
                                         'Pro 1974 - 1993 | NCAA
                                         'Line of scrimmage swapped for possession change
                                         ydLine = 100 - ydLine
@@ -6613,8 +6616,9 @@ Sub FOOTBALL ()
     Call StatusBoard
 
     kickoffDue = 1
-    playSegment = 5
     ydsToFirst = 10
+
+    playSegment = 5
 
     GoSub 3900
 
@@ -7022,6 +7026,9 @@ Sub FOOTBALL ()
 
     isOffHold = 0
     isIllBlock = 0
+
+
+
 
     Select Case playType
 
@@ -7754,9 +7761,7 @@ Sub FOOTBALL ()
             defPenThisPlay = 1
 
             'Penalty on Defense
-            Print #11, "DEBUG: Penalty Charge - Assessment   : ydLine="; ydLine; " ydsGained="; ydsGained; " penaltyYds="; penaltyYds!; " spotFromGain="; spotFromGain; " playSegment="; playSegment; " kickingTeam="; kickingTeam; " receivingTeam="; receivingTeam; " kickEnforce="; kickEnforceYdLine!; " foulLine="; foulLine
             Call PenaltyCharge(D, penaltyYds!)
-            Print #11, "DEBUG: Penalty Charge - Result       : ydLine="; ydLine
 
             'Goal to go after a kickoff penalty (possible after a fumble return)
             If koPenalty = 1 And ydLine >= (90 - YDS_TOLERANCE!) Then
@@ -7847,9 +7852,7 @@ Sub FOOTBALL ()
         Else
             3326 '
             'Penalty on Offense
-            Print #11, "DEBUG: Penalty Charge - Assessment   : ydLine="; ydLine; " ydsGained="; ydsGained; " penaltyYds="; penaltyYds!; " spotFromGain="; spotFromGain; " playSegment="; playSegment; " kickEnforce="; kickEnforceYdLine!; " foulLine="; foulLine
             Call PenaltyCharge(P1, penaltyYds!)
-            Print #11, "DEBUG: Penalty Charge - Result       : ydLine="; ydLine
 
             'NFL: a dead-ball foul by the offense after a first down,
             'results in 1st and 10 after enforcement (14-4-9 Item 1)
@@ -9036,8 +9039,8 @@ Sub FOOTBALL ()
     '----- NOODLE -----
 
     3876 '
-	'Fake punt / fake field goal - pass intercepted
-	scoreX0 = 0
+    'Fake punt / fake field goal - pass intercepted
+    scoreX0 = 0
 
     'Team Pass Att
     gameStatsTeam(P1, 3) = gameStatsTeam(P1, 3) + 1
@@ -9050,12 +9053,12 @@ Sub FOOTBALL ()
     gameStatsPlayer(P1, I1, 11) = gameStatsPlayer(P1, I1, 11) + 1
     intQBCredited = 1
 
-	'Defender who made the interception
+    'Defender who made the interception
     If defInts(D) > 0 Then
         Call FINDINT(defPlayer)
     End If
 
-	'Record INT's for Defense
+    'Record INT's for Defense
     gameInts(D, defPlayer, 0) = gameInts(D, defPlayer, 0) + 1
 
     'Update possession for DEF (interception)
@@ -9272,6 +9275,7 @@ Sub FOOTBALL ()
             Call PBP
 
             playSegment = 5
+
             ydLine = playYdLine!
 
             currDown = 1
@@ -9468,7 +9472,6 @@ Sub InitVar ()
     gameLoc = 0
     gameOver = 0
     gameOver = 0
-    goalLnYdAdj = 0
     goalPostAdj = 0
     halfTime = 0
     halfbackPass = 0
@@ -9572,7 +9575,7 @@ Sub InitVar ()
     Erase oppScore, powerRating, teamScore
     Erase qbNumber, qbMobility
 
-    Erase passCovAdj, ST%, SX%
+    Erase ST%, SX%
     Erase qbRushIdx
     Erase recLongRec!, recLongFG!, recLongInt!, recLongKR!, recLongPass!, recLongRush!
     Erase recLongPR!
@@ -9936,7 +9939,7 @@ Sub PBP ()
 
     End Select
 
-    Print #11, pbpString$
+    'Print #11, pbpString$
 
     If pbpDelay! > 0 Then
 
@@ -11062,33 +11065,45 @@ Sub GetValidRunner (teamIdx, rbIdx, checkPass, runnerStatus)
 
         If IsOffensePC And rbacks$(teamIdx, rbIdx) = qbacks$(teamIdx, qbNumber(teamIdx)) And checkPass = 1 Then
 
-            'QB was chosen as a runner on a run play
-            'As a result, let's choose a pass play instead.
-            'Their scrambles will all come from passing scenarios
-            Call Rolld100(RN0)
+            'QB was chosen as a runner on a run play.
+            'More mobile QBs keep the designed run most of the time
+            'The rest of the time, choose a pass play instead.
+            'These passing scenarios will generate scrambles / etc.
+            Call Rolld100(keepRoll)
 
-            Select Case RN0
+            If keepRoll <= GetQBKeepPct%(qbMobility(teamIdx)) Then
 
-                Case 0 To 12
-                    playCall = 10
+                runnerStatus = 0
+                doneChecking = 1
 
-                Case 13 To 25
-                    playCall = 13
+            Else
 
-                Case 26 To 85
-                    playCall = 11
+                Call Rolld100(RN0)
 
-                Case 86 To 100
-                    playCall = 12
+                Select Case RN0
 
-            End Select
+                    Case 0 To 12
+                        playCall = 10
 
-            runnerStatus = 1
-            doneChecking = 1
+                    Case 13 To 25
+                        playCall = 13
+
+                    Case 26 To 85
+                        playCall = 11
+
+                    Case 86 To 100
+                        playCall = 12
+
+                End Select
+
+                runnerStatus = 1
+                doneChecking = 1
+
+            End If
 
         Else
 
-            If rbIdx = (qbRushIdx(teamIdx, 0) Or rbIdx = qbRushIdx(teamIdx, 1) Or rbIdx = qbRushIdx(teamIdx, 2) Or rbIdx = qbRushIdx(teamIdx, 3)) Then
+            If rbIdx = qbRushIdx(teamIdx, 0) Or rbIdx = qbRushIdx(teamIdx, 1) Or rbIdx = qbRushIdx(teamIdx, 2) Or rbIdx = qbRushIdx(teamIdx, 3) Then
 
                 If rbNumRec(teamIdx, rbIdx) <= 0 Then
 
@@ -11491,10 +11506,10 @@ Sub ONSIDE ()
 
     Call AddPossessionTime(P1, 4, 7)
 
-    If ruleOptType <> 0 And ruleYrPro >= 8 Then
+    If ruleOptType <> 0 And ruleOptPro >= 8 Then
 
         'Pro Football, no running start allowed
-        If ruleYrPro = 8 Or ruleYrPro = 9 Then
+        If ruleOptPro = 8 Or ruleOptPro = 9 Then
             '5-13% chance
             onsideSuccess = (Rnd(1) * 9) + 5
         Else
@@ -12253,8 +12268,6 @@ End Sub
 'gains for a blitz defense for when a
 'pass will be completed.
 Sub BlitzYardagePass ()
-
-    Shared blitzCovAdj(), playActAdj()
 
     XE = ydsPerComp(D) / 100
 
@@ -13019,7 +13032,8 @@ Sub TwoMinDecision (menuChoice)
                 (scoreDiff <= 0 And ydLine > 85) Then
 
                 If playSegment < 4 Then
-                    If timeouts(P1) > 0 And gameClock! < TwoMinuteStart! Then
+                    'Clock running but not worth timeout yet
+                    If timeouts(P1) > 0 And gameClock! < 20 * (timeouts(P1) + 1) Then
                         menuChoice = 2
                     ElseIf timeouts(P1) = 0 And gameClock! < TwoMinuteStart! And _
                         currDown < 4 And scoreDiff >= -21 And scoreDiff <= 8 Then
@@ -13068,7 +13082,8 @@ Sub TwoMinDecision (menuChoice)
             'A choice only matters while the clock is running (playSegment < 4);
             'after an incompletion or out of bounds the default (huddle) stands
             If scoreDiff < 0 And playSegment < 4 Then
-                If timeouts(P1) > 0 And gameClock! < TwoMinuteStart! Then
+                'Clock running but not worth timeout yet
+                If timeouts(P1) > 0 And gameClock! < 20 * (timeouts(P1) + 1) Then
                     menuChoice = 2
                 ElseIf timeouts(P1) = 0 And gameClock! < TwoMinuteStart! And _
                     currDown < 4 And scoreDiff >= -21 Then
@@ -13665,9 +13680,19 @@ Sub MOVEBALL ()
 
             If runOOB = 1 Then
                 fumbPlayType = -1
-                playSegment = 5
+
+                'a kneel never goes out of bounds
+                If playCall = 9 Then
+                    runOOB = 0
+                End If
+
+                'Check if clock should be stopped
+                If OutOfBoundsStopsClock% = 1 Then
+                    playSegment = 5
+                End If
             End If
 
+            'Dynamic PBP except for victory formation
             If playCall <> 9 Then
 
                 If ydsToScore >= 100 Then
@@ -15795,11 +15820,13 @@ Sub ComputerOffense ()
 
     'Any Qtr
     '---------------
-    'Outside FG range, < 37 secs to go + No TOs (Off)
-    'Outside FG range, < 22 secs to go + TOs Remaining (Off)
-    If ydLine < inFGRange And _
-        (gameClock! <= 37 And timeouts(P1) = 0) Or _
-        (gameClock! <= 12 And timeouts(P1)) > 0 Then
+    'Outside FG range
+    '   < 37 secs to go + No TOs (Off)
+    '   < 22 secs to go + TOs Remaining (Off)
+    'If ydLine < inFGRange And _
+    '    (gameClock! <= 37 And timeouts(P1) = 0) Or _
+    '    (gameClock! <= 22 And timeouts(P1)) > 0 Then
+    If ydLine < inFGRange And ((gameClock! <= 37 And timeouts(P1) = 0) Or (gameClock! <= 22 And timeouts(P1) > 0)) Then
         'Pass
         playCall = 12
         GoTo 8800
@@ -15924,7 +15951,14 @@ Sub Offense_PreventSafety
     teamRushPct = leagRat_GAME(P1, 7)
 
     'If team has run the ball more than average...
-    If gameStatsTeam(P1, 1) / (gameStatsTeam(P1, 1) + gameStatsTeam(P1, 3)) > ((teamRushPct + rushAdjAI) / 100) And (teamRushPct + rushAdjAI) < (50 + rushAdjAI) Then
+    ranTooMuch = 0
+    If gameStatsTeam(P1, 1) + gameStatsTeam(P1, 3) <> 0 Then
+        If gameStatsTeam(P1, 1) / (gameStatsTeam(P1, 1) + gameStatsTeam(P1, 3)) > ((teamRushPct + rushAdjAI) / 100) And (teamRushPct + rushAdjAI) < (50 + rushAdjAI) Then
+            ranTooMuch = 1
+        End If
+    End If
+
+    If ranTooMuch = 1 Then
 
         'Check for pass
         Call Rolld100(RN1)
@@ -17496,6 +17530,7 @@ Sub ResetPlayState
     Shared defPenThisPlay, koPenalty
     Shared pendingFlag, prPenalty
 
+    afterConv = 0
     ballFumbled = 0
     deferCompile = 0
     defPenThisPlay = 0
@@ -17514,6 +17549,7 @@ Sub ResetPlayState
     postPlayFoul = 0
     prPenalty = 0
     scorePenaltyType = 0
+    tdPenalty = 0
 
     infracOffset! = 0
     playYdLine! = ydLine
@@ -19083,7 +19119,6 @@ Sub Kickoff (kickChoice)
 
         Case 0
             pbpString$ = kickRet$(D, kickRetIdx) + " (" + LTrim$(Str$(RoundHalfUp%(krYdsPerRet(D, kickRetIdx) * 3))) + " AVG) IS DEEP TO RECEIVE THE KICK"
-            Call PBP
 
         Case 1
             If kickRetIdx = 1 Then KN2 = 0
@@ -19121,12 +19156,18 @@ Sub Kickoff (kickChoice)
         If quarter = 4 And score(P1, 0) - score(D, 0) < 0 Then
             ' Check if conditions are good for onside
             ' Also add randomness - not every team makes same decision
-            If decideOnside% = 1 And d100% < 75 Then
+            If decideOnside% = 2 Or (decideOnside% = 1 And d100% < 75) Then
                 'Onside Kick
                 kickChoice = 2
             End If
 
         End If
+
+
+        '-- REMOE ME
+        pbpString$ = "ONSIDE DECISION" + Str$(decideOnside%) + " KICK" + Str$(kickChoice)
+        Call PBP
+
 
     Else
 
@@ -19137,10 +19178,13 @@ Sub Kickoff (kickChoice)
             I$ = GetKeyPress$
             kickChoice = Val(I$)
 
-            If kickChoice = 2 And ruleOptType > 0 And ruleOptPro >= 10 And quarter < 4 And score(P1, 0) > score(D1, 0) Then
+            If kickChoice = 2 And ruleOptType > 0 And _
+                ((ruleOptPro = 10 And (quarter < 4 Or score(P1, 0) >= score(D, 0))) Or _
+                (ruleOptPro = 11 And teamYears(impactTeam) <= 2025 And score(P1, 0) >= score(D, 0))) Then
                 'Onside kick NOT ALLOWED
-                'Pro Rules Year 2024+, Onside Kick before 4th Quarter
-                pbpString$ = "CAN ONLY USE IN 4TH QUARTER IF YOU ARE BEHIND IN SCORE"
+                'Tier 10 (2024): only when trailing in the 4th quarter
+                'Tier 11 (2025+): 2025 only when trailing, 2026 on has no limit
+                pbpString$ = "ONSIDE KICK NOT ALLOWED IN THIS SITUATION"
                 Call PBP
 
                 kickChoice = -1
@@ -20516,6 +20560,7 @@ Sub COMPILER ()
                     gameStatsPlayer(P1, I1, 1) = gameStatsPlayer(P1, I1, 1) + (100 - ydLine)
                     'Increase RB Rush TDs
                     gameStatsPlayer(P1, I1, 2) = gameStatsPlayer(P1, I1, 2) + 1
+
                     BG = 100 - ydLine
                     If BG > gameLongRunYds(P1, I1) Then
                         gameLongRunTD$(P1, I1) = "t"
@@ -20593,8 +20638,10 @@ Sub COMPILER ()
                 End If
 
             Case 4
-                'Misc. lost yardage (sack, scramble, QB sneak)
+                'Misc. yardage (sack, scramble, QB sneak)
                 If isSack = 0 Or (isSack = 1 And ruleOptType = 0) Then
+
+                    Print #11, RTrim$(qbacks$(P1, qbNumber(P1))); " - playCall="; playCall; " isSack="; isSack; " kneel="; kneelPlay; " ydsGained="; ydsGained; " mob="; qbMobility(P1)
 
                     'Increase Rush Att
                     gameStatsPlayer(P1, qbNumber(P1) + 10, 0) = gameStatsPlayer(P1, qbNumber(P1) + 10, 0) + 1
@@ -20604,9 +20651,11 @@ Sub COMPILER ()
                         gameStatsPlayer(P1, qbNumber(P1) + 10, 1) = gameStatsPlayer(P1, qbNumber(P1) + 10, 1) + (100 - ydLine)
                         'Increase Rush TDs
                         gameStatsPlayer(P1, qbNumber(P1) + 10, 2) = gameStatsPlayer(P1, qbNumber(P1) + 10, 2) + 1
+
                     Else
                         'Increase Rush Yds
                         gameStatsPlayer(P1, qbNumber(P1) + 10, 1) = gameStatsPlayer(P1, qbNumber(P1) + 10, 1) + ydsGained
+
                     End If
 
                 End If
@@ -20872,7 +20921,7 @@ Sub QBLINE ()
             End If
         Next J
 
-        qbContrib = GetQBRushPctGame%(qbacks$(P1, qbNumber(P1)), currTeam)
+        qbContrib = GetQBRushPctGame%(qbacks$(P1, qbNumber(P1)), P1)
         qbMobility(P1) = GetQBMobility%(qbContrib)
 
         'Rebuild the benched-QB lookup
@@ -21764,8 +21813,6 @@ End Sub
 'string for a QB pass.
 Sub QBTHROW ()
 
-    'If playCall <> 13 Then
-
     throwPBP = Int(Rnd(1) * 23) + 1
 
     Select Case throwPBP
@@ -21795,8 +21842,6 @@ Sub QBTHROW ()
         Case 23: pbpString$ = "HE FIRES A BULLET"
 
     End Select
-
-    'End If
 
     Call PBP
 
@@ -24093,7 +24138,7 @@ Sub SAVESTATS ()
                     I$ = GetKeyPress$
                 Loop Until UCase$(I$) = "Y" Or UCase$(I$) = "N"
 
-                If I$ = "N" Then skipCompile% = 1
+                If UCase$(I$) = "N" Then skipCompile% = 1
 
             End If
 
@@ -25005,6 +25050,39 @@ Sub ReadGameTeam (teamYear$, targetTeam$, teamIdx, gameIdx, dataOK)
             End If
         Next I1
 
+
+
+        'DEBUG - remove later: dump raw team-file values for the college QB fix
+        dbgFile = FreeFile
+        Open "TEAMDBG.TXT" For Append As #dbgFile
+        Print #dbgFile, "TEAM="; targetTeam$; " YEAR="; teamYear$
+        Print #dbgFile, "leagRat:";
+        For I1 = 0 To 7
+            Print #dbgFile, leagRat_GAME(gameIdx, I1);
+        Next I1
+        Print #dbgFile, ""
+        Print #dbgFile, "teamRat:";
+        For I1 = 0 To 4
+            Print #dbgFile, teamRat_GAME(gameIdx, I1);
+        Next I1
+        Print #dbgFile, ""
+        For I1 = 0 To 3
+            If qbacks$(gameIdx, I1) <> "" Then
+                Print #dbgFile, "QB "; I1; " "; qbacks$(gameIdx, I1); " numAtt="; qbNumAtt(gameIdx, I1); " comp="; qbCompPct(gameIdx, I1); " int="; qbPctInt(gameIdx, I1); " arm="; qbArmRat(gameIdx, I1)
+            End If
+        Next I1
+        For I1 = 0 To 9
+            If rbacks$(gameIdx, I1) <> "" Then
+                Print #dbgFile, "RB "; I1; " "; rbacks$(gameIdx, I1); " contrib="; rbRushContrib(gameIdx, I1); " avg="; rbRushAvg(gameIdx, I1); " rec="; rbNumRec(gameIdx, I1); " ypc="; rbYdsPerC(gameIdx, I1)
+            End If
+        Next I1
+
+        Close #dbgFile
+
+
+
+        Call AdjustCollegeQBRushAvg(gameIdx)
+        
         dataOK = 1
 
     End If
@@ -25340,7 +25418,7 @@ Function decideOnside%
 
     scoreDiff = score(D, 0) - score(P1, 0)
 
-    If ruleOptType <> 0 And ruleYrPro >= 8 Then
+    If ruleOptType <> 0 And ruleOptPro >= 8 Then
 
         Select Case ruleOptPro
 
@@ -25385,6 +25463,13 @@ Function decideOnside%
 
     End If
 
+
+    '2 = always: the other team could kneel out the clock,
+    'or we're down two scores with 1:30 or less
+    If scoreDiff > 0 And (gameClock! <= 35 * (3 - timeouts(P1)) Or (scoreDiff >= 9 And gameClock! <= 90)) Then
+        shouldTryOnside = 2
+    End If
+    
     decideOnside% = shouldTryOnside
 
 End Function
@@ -25806,6 +25891,9 @@ Function GetRushYardage%
     Select Case rushEra
 
         Case 0
+            If playCall > 7 Or dLine > 12 Then
+                Print #11, "WARNING!!! playCall="; playCall; ", dLine="; dLine
+            End If
             rushBase = rushBase + defYdAdj(playCall, dLine)
 
         Case 1
@@ -25904,99 +25992,103 @@ Function GetRushYardage%
 
             End Select
 
-            GetRushYardage% = ydsGained
-            Exit Function
+            GetRushYardage% = playYds
 
-        End If
+		Else
+		
+            ' *** REGULAR DEFENSE ***
+			
+			Call Rolld100(mainRoll)
 
-        Call Rolld100(mainRoll)
+			If ((playCall <= 2 Or playCall >= 6) And mainRoll <= 50 And (coverage = 7 Or coverage = 9)) Or _
+			   ((playCall >= 3 And playCall <= 5) And (coverage = 8 And mainRoll <= 50) Or coverage = 10) Or _
+			   coverage = 11 Then
 
-        If ((playCall <= 2 Or playCall >= 6) And mainRoll <= 50 And (coverage = 7 Or coverage = 9)) Or _
-           ((playCall >= 3 And playCall <= 5) And (coverage = 8 And mainRoll <= 50) Or coverage = 10) Or _
-           coverage = 11 Then
+				Call BlitzYardageRun
 
-            Call BlitzYardageRun
+			Else
 
-        Else
+				If rushBase > 17 Then
 
-            If rushBase > 17 Then
+					playYds = Int(Rnd(1) * 48) + 1
 
-                playYds = Int(Rnd(1) * 48) + 1
+					Select Case playYds
 
-                Select Case playYds
+						Case 1 To 44
+							playYds = (Int(Rnd(1) * 11) - 1) - (((18 - rushBase) * 2) / 10)
 
-                    Case 1 To 44
-                        playYds = (Int(Rnd(1) * 11) - 1) - (((18 - rushBase) * 2) / 10)
+						Case 45
+							playYds = Int(Rnd(1) * 2 * rushBase) + 1
 
-                    Case 45
-                        playYds = Int(Rnd(1) * 2 * rushBase) + 1
+						Case 46 To 47
+							playYds = Int(Rnd(1) * rushBase) + 1
 
-                    Case 46 To 47
-                        playYds = Int(Rnd(1) * rushBase) + 1
+						Case 48
+							playYds = Int(Rnd(1) * 5 * rushBase) + 1
 
-                    Case 48
-                        playYds = Int(Rnd(1) * 5 * rushBase) + 1
+					End Select
 
-                End Select
+				Else
 
-            Else
+					baseBrkawayChance = 10
 
-                baseBrkawayChance = 10
+					'-- FATIGUE NOT IMPLEMENTED
+					'Increase chance based on defensive fatigue
+					fatigueBonus = 0
+					'fatigueBonus = CInt((1.0 - fatigueLevel%) * chanceScale)
 
-                '-- FATIGUE NOT IMPLEMENTED
-                'Increase chance based on defensive fatigue
-                fatigueBonus = 0
-                'fatigueBonus = CInt((1.0 - fatigueLevel%) * chanceScale)
+					adjBrkawayChance = baseBrkawayChance + fatigueBonus
 
-                adjBrkawayChance = baseBrkawayChance + fatigueBonus
+					If d100% > (100 - Int(Rnd(1) * adjBrkawayChance)) Then
 
-                If d100% > (100 - Int(Rnd(1) * adjBrkawayChance)) Then
+						' *** BREAKAWAY ***
+						'Chance of breakaway based on rusher's avg / skill
+						If d100% <= 50 Then
+							'Smaller yardage intervals
+							playYds = Int(Rnd(1) * brkawayYds(rushBase, 1)) + brkawayYds(rushBase, 2)
+						Else
+							'Bigger gains
+							playYds = Int(Rnd(1) * brkawayYds(rushBase, 3)) + brkawayYds(rushBase, 4)
+						End If
 
-                    ' *** BREAKAWAY ***
-                    'Chance of breakaway based on rusher's avg / skill
-                    If d100% <= 50 Then
-                        'Smaller yardage intervals
-                        playYds = Int(Rnd(1) * brkawayYds(rushBase, 1)) + brkawayYds(rushBase, 2)
-                    Else
-                        'Bigger bgains
-                        playYds = Int(Rnd(1) * brkawayYds(rushBase, 3)) + brkawayYds(rushBase, 4)
-                    End If
+					Else
 
-                Else
+						If playCall = 4 Or playCall = 5 Then
+							'Sweep / Option
+							I5 = 1
+						Else
+							I5 = 0
+						End If
 
-                    If playCall = 4 Or playCall = 5 Then
-                        'Sweep / Option
-                        I5 = 1
-                    Else
-                        I5 = 0
-                    End If
+						Call Rolld100(runRoll)
 
-                    Call Rolld100(runRoll)
+						'Find index for assigning yardage
+						I6 = 0
+						Do Until I6 > 13 Or runRoll <= stdRunYds(I5, I6)
+							I6 = I6 + 1
+						Loop
 
-                    'Find index for assigning yardage
-                    I6 = 0
-                    Do Until I6 > 13 Or runRoll <= stdRunYds(I5, I6)
-                        I6 = I6 + 1
-                    Loop
+						' Safeguard in case d100% exceeds the maximum cumulative value in the row
+						If I6 > 14 Then I6 = 14
 
-                    ' Safeguard in case d100% exceeds the maximum cumulative value in the row
-                    If I6 > 14 Then I6 = 14
+						' Map the final index to yards gained
+						playYds = I6 - 5
 
-                    ' Map the final index to yards gained
-                    playYds = I6 - 5
+						'Adjust gain based on rusher's avg / skill
+						If d100% <= rushModifier(0, rushBase) Then
+							playYds = playYds + rushModifier(1, rushBase)
+						End If
 
-                    'Adjust gain based on rusher's avg / skill
-                    If d100% <= rushModifier(0, rushBase) Then
-                        playYds = playYds + rushModifier(1, rushBase)
-                    End If
+					End If
 
-                End If
+				End If ' Done with non-blitz yardage
 
-            End If
+			End If 'Done with regular yardage
 
-        End If 'Done checking coverage
+		End If 'Done with rushBase 38+
 
     Else
+
         'rushBase = 39 +
         playYds = Int(Rnd(1) * 48) + 1
 
@@ -26018,7 +26110,7 @@ Function GetRushYardage%
 
     End If
 
-    GetRushYardage = playYds
+    GetRushYardage% = playYds
 
 End Function
 
@@ -26205,7 +26297,6 @@ Function GetSneakChance%
             sneakChance = (qbMobility(P1) * 9) + 5
 
     End Select
-
 
     ' Situational adjustments
     situationBonus = 0
@@ -26395,6 +26486,33 @@ Function OffenseAttacksRight% ()
         'Home team moves right in odd quarters, visiting team in even quarters
         OffenseAttacksRight% = TeamDirection(P1, quarter)
     End If
+
+End Function
+
+
+'----------------------------------------
+'     OutOfBoundsStopsClock% Function
+'----------------------------------------
+'NFL / Pro
+'   clock stops until the snap in the last 2:00
+' of the 1st half and last 5:00 of the 2nd half
+'College
+'   clock stops in last 2:00 of each half
+'Otherwise, the clock restarts on the ready signal
+Function OutOfBoundsStopsClock% ()
+    stopsClock = 0
+
+    If ruleOptType <> 0 Then
+        If (quarter = 2 And gameClock! <= 120) Or (quarter >= 4 And gameClock! <= 300) Then
+            stopsClock = 1
+        End If
+    Else
+        If (quarter = 2 Or quarter >= 4) And gameClock! <= 120 Then
+            stopsClock = 1
+        End If
+    End If
+
+    OutOfBoundsStopsClock% = stopsClock
 
 End Function
 
@@ -26680,187 +26798,86 @@ End Function
 '----------------------------------------
 '        scrambleChance Function
 '----------------------------------------
-'This function determines the likelihood
-'that a particular passer will end up
-'scrambling on a given play. The chances
-'are determined based on both play type
-'and QB contribution (mobility)
+'Chance (%) that a dropback becomes a scramble.
+'Base rates are tied to mobility rating
+'Data used is NFL 2016-23 scrambles per 1000 dropbacks (smoothed)
+'Pass-type weights (% of the average) are assumptions (no data to match)
+'   ratePer1000 = scramble rate per 1000 dropbacks
 Function scrambleChance% (qbContrib)
 
-    Dim baseChance, canReachFG, attemptsRemaining
-    Dim mobileBonus
+    Dim ratePer1000, typeWeight, whole
+    Dim chance!
 
-    If qbMobility(P1) = 9 Then
+    Select Case qbMobility(P1)
 
-        Select Case qbContrib
+        Case 1: ratePer1000 = 18
 
-            Case 27 To 33
-                mobileBonus = 0
+        Case 2: ratePer1000 = 35
 
-            Case 34 To 39
-                mobileBonus = 6
+        Case 3: ratePer1000 = 45
 
-            Case 40 To 49
-                mobileBonus = 5
+        Case 4: ratePer1000 = 60
 
-            Case 50 To 99
-                mobileBonus = 4
+        Case 5: ratePer1000 = 70
 
-        End Select
+        Case 6: ratePer1000 = 75
 
-    Else
+        Case 7: ratePer1000 = 80
 
-        mobileBonus = 0
+        Case 8: ratePer1000 = 90
 
-    End If
+        Case 9: ratePer1000 = 100
 
-    suppressScramble = 0
-    attemptsRemaining = 3 - currDown
+        Case Else: ratePer1000 = 0
 
-    If (inFGRange - ydLine) <= (attemptsRemaining * avgTmYdsPerPlay!(P1)) Then
-        canReachFG = 1
-    Else
-        canReachFG = 0
-    End If
+    End Select
 
-    'Determine if QB's scramble instincts would
-    'be suppressed based on down / distance
-    If ydsToFirst >= 20 Then
+    typeWeight = 0
 
-        If (currDown = 2 And Not (canReachFG)) Or _
-            currDown >= 3 Then
-            ' 2nd and long, no realistic FG path
-            ' 3rd/4th and long
-            suppressScramble = 1
-        End If
+    Select Case playCall
 
-    End If
+        Case 9, 10, 13
+            'short pass
+            typeWeight = 80
 
-    'Determine chance QB will scramble
-    baseChance = 0
+        Case 11, 14, 16, 17
+            'medium / sideline / rollout
+            typeWeight = 105
 
-    'Short Pass
-    If (playCall = 9 Or playCall = 10 Or playCall = 13) Then
+        Case 12, 15
+            'long pass
+            typeWeight = 130
 
-        Select Case qbMobility(P1)
+        Case 18
+            'pass on fake kick
+            typeWeight = 150
 
-            Case 1 To 6
-                baseChance = Int(qbMobility(P1))
+    End Select
 
-            Case 7
-                baseChance = 13
+    chance! = ratePer1000 * typeWeight / 1000
 
-            Case 8
-                baseChance = 19
-
-            Case 9
-                '21% - 27%
-                baseChance = Int(Rnd(1) * mobileBonus) + 21
-
-        End Select
-
-    End If
-
-    'Medium Pass / Sideline Pass / Rollout
-    If (playCall = 11 Or playCall = 14 Or playCall = 16 Or playCall = 17) Then
-
-        Select Case qbMobility(P1)
-
-            Case 1 To 2
-                '2%, 4%
-                baseChance = qbMobility(P1) + 1
-
-            Case 3 To 4
-                baseChance = 5 'was 4
-
-            Case 5 To 6
-                '7%, 8%
-                baseChance = qbMobility(P1) + 2
-
-            Case 7 To 8
-                '14%, 16%
-                baseChance = qbMobility(P1) * 2
-
-            Case 9
-                '27% - 33%
-                baseChance = Int(Rnd(1) * mobileBonus) + 27
-
-        End Select
-
-    End If
-
-    'Long Pass
-    If (playCall = 12 Or playCall = 15) Then
-
-        Select Case qbMobility(P1)
-
-            Case 1 To 6
-                '4%, 5%, 6%, 7%, 8%, 9%
-                baseChance = Int(qbMobility(P1)) + 3
-
-            Case 7
-                baseChance = 12
-
-            Case 8
-                '18%
-                baseChance = Int(qbMobility(P1) * 2) + 3
-
-            Case 9
-                '35% - 41%
-                baseChance = Int(Rnd(1) * mobileBonus) + 35
-
-        End Select
-
-    End If
-
-    'Pass on Fake Kick
-    If playCall = 18 Then
-
-        Select Case qbMobility(P1)
-
-            Case 1 To 4
-                '4%, 5%, 6%, 7%
-                baseChance = Int(qbMobility(P1)) + 3
-
-            Case 5
-                baseChance = 9
-
-            Case 6 To 7
-                baseChance = 14
-
-            Case 8
-                baseChance = 23
-
-            Case 9
-                '43% - 49%
-                baseChance = Int(Rnd(1) * mobileBonus) + 43
-
-        End Select
-
-    End If
-
-    'Increase chances for College, since stats
-    'are recorded as reduced by 15%
+    'College: stats are recorded as reduced by 15% (your number, kept as is)
     If ruleOptType = 0 Then
-        baseChance = CInt(baseChance * 1.15)
+        chance! = chance! * 1.15
     End If
 
-    'If circumstances dictate it, reduce the
-    'scramble chance regardless.
-    'We don't reduce altogether only because
-    'a fraction of long distance plays still
-    'do result in a scramble.
-    If suppressScramble = 1 Then
-
-        If baseChance > CInt(qbMobility(P1) * 1.5) Then
-            baseChance = CInt(qbMobility(P1) * 1.5)
-        End If
-
+    '3rd/4th and 20+ to go
+    'real scramble rate is about 30% lower (3.6% vs 5.3%)
+    If currDown >= 3 And ydsToFirst >= 20 Then
+        chance! = chance! * 0.7
     End If
-    
-    scrambleChance = baseChance
+
+    'Round up or down by the leftover fraction, so the average stays exact
+    whole = Int(chance!)
+    If Rnd(1) < chance! - whole Then
+        whole = whole + 1
+    End If
+
+    scrambleChance = whole
 
 End Function
+
+
 
 
 '----------------------------------------

@@ -109,8 +109,6 @@ Sub PrintRoster (printDest, destFile$, targetTeam$)
 
     Shared YC!
 
-    Shared teamAttendance&
-
     Shared leagueRatings(), teamRatings()
 
     Shared rushContrib(), rushAvg(), rbRecepts(), rbRecAvg()
@@ -305,8 +303,6 @@ Sub EditTeam (teamName$, YN$, teamNbr)
     Shared mascot$, stadium$
 
     Shared YC!
-
-    Shared teamAttendance&
 
     Shared rbName$(), wrName$(), qbName$(), krName$()
     Shared prName$(), punterName$(), pkName$()
@@ -1481,8 +1477,6 @@ Sub ViewRoster (targetTeam$)
 
     Shared YC!
 
-    Shared teamAttendance&
-
     Shared leagueRatings(), teamRatings()
 
     Shared rushContrib(), rushAvg(), rbRecepts(), rbRecAvg()
@@ -2410,4 +2404,3 @@ Sub SaveChangedTeam (team$, teamYear$, teamNbr, YC%)
     Call CSMsgBox("", 0, Pass)
 
 End Sub
-
