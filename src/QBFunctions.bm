@@ -665,22 +665,34 @@ End Function
 '----------------------------------------
 '         GetQBKeepPct% Function
 '----------------------------------------
-'Chance (%) that a QB picked as the runner keeps the ball
-'instead of the play being changed to a pass.
-' Rating 1 - 5: never keep the ball (scrambles, sacks and sneaks 
-'supply the carries)
-' Rating 6 = 10%, 7 = 20%, 8 = 30%, 9 = 40%
+'This function determines the chance that
+'a QB picked as the runner keeps the ball.
+'(otherwise it becomes a pass)
+' Ratings 1 - 4: never keep the ball 
+'	(scrambles, sacks and sneaks are enough)
 Function GetQBKeepPct% (mobility)
 
-	keepPct = (mobility - 5) * 10
+    Select Case mobility
 
-    If keepPct < 0 Then
-        keepPct = 0
-    End If
+        Case 5
+            keepPct = 8
 
-    If keepPct > 20 Then
-        keepPct = 20
-    End If
+        Case 6
+            keepPct = 15
+
+        Case 7
+            keepPct = 30
+
+        Case 8
+            keepPct = 35
+
+        Case 9
+            keepPct = 40
+
+        Case Else
+            keepPct = 0
+
+    End Select
 
     GetQBKeepPct% = keepPct
 

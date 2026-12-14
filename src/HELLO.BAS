@@ -1788,19 +1788,7 @@ Sub FOOTBALL ()
 
             If useRandomQB(currTeam) = 0 Then
 
-                'Store the index (from running backs)
-                'of each QB that has rushing contributions
-                'We leave out the current QB because this
-                'is only useded to check that the QB doesn't
-                'handoff to another QB
-                For currBack = 0 To 9:
-                    For currQB = 0 To 3
-                        If rbacks$(currTeam, currBack) = qbacks$(currTeam, currQB) And currQB <> qbNumber(currTeam) Then
-                            'player$ = rbacks$(currTeam, currBack)
-                            qbRushIdx(currTeam, currQB) = currBack
-                        End If
-                    Next currQB
-                Next currBack
+                Call BuildQBRushIdx(currTeam)
 
             Else
 
@@ -3353,10 +3341,12 @@ Sub FOOTBALL ()
                 ydsGained = -1.0
                 playYdLine! = ydsGained + ydLine
 
+				pbpString$ = qbacks$(P1, qbNumber(P1)) + " TAKES THE SNAP AND "
+				
                 If currDown = 4 Then
-                    pbpString$ = qbacks$(P1, qbNumber(P1)) + " TAKES THE SNAP AND RUNS OUT THE CLOCK"
+                    pbpString$ = pbpString$ + "RUNS OUT THE CLOCK"
                 Else
-                    pbpString$ = qbacks$(P1, qbNumber(P1)) + " TAKES THE SNAP AND KNEELS DOWN"
+                    pbpString$ = pbpString$ + "KNEELS DOWN"
                 End If
 
                 startYds = 100 - ydLine
@@ -3439,11 +3429,21 @@ Sub FOOTBALL ()
 
             Else
 
-				If runnerOverused%(I1) Then
-					rushBase = Int(rushBase * .4)
-				End If
+                If runnerOverused%(I1) Then
+                    rushBase = Int(rushBase * .4)
+                End If
 
                 ydsGained = GetRushYardage%
+
+                'QB designed and option runs gain about 0.3 yd more.
+                'About 1/2 of that closes when the keep chance adds carries.
+                'A random +1 yard 30% of the time averages +0.3
+                If ruleOptType = 0 And RunnerIsQB%(P1, I1) = 1 Then
+                    If Rnd(1) < .3 Then
+                        ydsGained = ydsGained + 1
+                    End If
+                End If
+
 
             End If 'Done checking / adjusting for position
 
@@ -3576,15 +3576,18 @@ Sub FOOTBALL ()
                 isSack = 1
 
                 If playCall = 12 Or playCall = 15 Then
-                    ydsGained = (Int(Rnd(1) * 9) + 5)
+                    '4-12 yards
+                    ydsGained = (Int(Rnd(1) * 9) + 4)
                 End If
 
                 If playCall = 10 Or playCall = 9 Or playCall = 13 Then
+                    '3-7 yards
                     ydsGained = (Int(Rnd(1) * 5) + 3)
                 End If
 
                 If playCall = 11 Or playCall = 14 Or playCall = 16 Or playCall = 17 Or playCall = 18 Then
-                    ydsGained = (Int(Rnd(1) * 7) + 4)
+                    '4-9 yards
+                    ydsGained = (Int(Rnd(1) * 6) + 4)
                 End If
 
                 3541 '
@@ -3628,13 +3631,17 @@ Sub FOOTBALL ()
                 'QB RUN
                 qbRushAvg! = 0
 
-                For currBack = 0 To 9
+                currBack = 0
+                qbRowFound = 0
+                Do
                     If rbacks$(P1, currBack) = qbacks$(P1, qbNumber(P1)) Then
                         'Def Rush Adj doesn't apply
                         qbRushAvg! = rbRushAvg(P1, currBack)
-                        Exit For
+                        qbRowFound = 1
+                    Else
+                        currBack = currBack + 1
                     End If
-                Next currBack
+                Loop Until qbRowFound = 1 Or currBack > 9
 
                 If CInt(qbRushAvg!) = 0 And qbMobility(P1) < 2 Then
 
@@ -11983,34 +11990,34 @@ Sub QBSNEAK ()
     ' *** QB SNEAK ***
     brotherlyShove = 0
 
-    $teamName = RTrim$(Right$(gameTeams$(P1), Len(gameTeams$(P1)) - 3))
+    teamName$ = RTrim$(Right$(gameTeams$(P1), Len(gameTeams$(P1)) - 3))
 
-    If (teamYears(P1) >= 2022 And teamYears(P1) <= 2025) And
-		(teamName$ = "PHILADELPHIA" Or teamName$ = "BUFFALO" Or teamName$ = "DENVER" Or teamName$ = "PITTSBURGH") Then
+    If (teamYears(P1) >= 2022 And teamYears(P1) <= 2025) And _
+        (teamName$ = "PHILADELPHIA" Or teamName$ = "BUFFALO" Or teamName$ = "DENVER" Or teamName$ = "PITTSBURGH") Then
 
         RN0 = Int(Rnd(1) * 3) + 1
-		
-		Select Case teamName$
 
-			Case "PHILADELPHIA"
-				cityString$ = " LINES UP FOR THE BROTHERLY SHOVE!"
+        Select Case teamName$
 
-			Case "BUFFALO"
-				cityString$ = " LINES UP FOR THE SNOW PLOW!"
-			
-			Case "DENVER"
-				cityString$ = " LINES UP FOR THE MILE HIGH MUSH"
-			
-			Case "PITTSBURGH"
-				cityString$ = " LINES UP FOR THE PITTSBURGH PLUNGE!"
+            Case "PHILADELPHIA"
+                cityString$ = " LINES UP FOR THE BROTHERLY SHOVE!"
+
+            Case "BUFFALO"
+                cityString$ = " LINES UP FOR THE SNOW PLOW!"
+            
+            Case "DENVER"
+                cityString$ = " LINES UP FOR THE MILE HIGH MUSH"
+            
+            Case "PITTSBURGH"
+                cityString$ = " LINES UP FOR THE PITTSBURGH PLUNGE!"
 
         End Select
 
-		If RN0 = 1 Then
-			pbpString$ = gameTeams$(P1) + cityString$
-		Else
-			pbpString$ = gameTeams$(P1) + " IS LINING UP IN A WEDGE. THIS LOOKS LIKE A TUSH PUSH!"
-		End If
+        If RN0 = 1 Then
+            pbpString$ = gameTeams$(P1) + cityString$
+        Else
+            pbpString$ = gameTeams$(P1) + " IS LINING UP IN A WEDGE. THIS LOOKS LIKE A TUSH PUSH!"
+        End If
 
         Call PBP
 
@@ -12018,7 +12025,7 @@ Sub QBSNEAK ()
 
         pbpString$ = qbacks$(P1, qbNumber(P1)) + " PUSHES FORWARD WITH HELP FROM HIS TEAM."
 
-	Else
+    Else
 
         pbpString$ = qbacks$(P1, qbNumber(P1)) + " KEEPS IT ON THE SNEAK"
 
@@ -12156,13 +12163,13 @@ Sub QBSNEAK ()
     If brotherlyShove = 1 Then
         If (teamName$ = "PHILADELPHIA" And successRoll <= 85) Or (teamName$ = "BUFFALO" And successRoll <= 77) Then
             'Despite the misconceptions, yardage for these sneaks
-			'is not more than a normal. It's simply a way to convert
-			'more often.
-			ydsGained = SneakGainYds!
-		Else
-			'-.3 to .2
-			ydsGained = (Int(Rnd(1) * 6) - 3) / 10
-		End If			
+            'is not more than a normal. It's simply a way to convert
+            'more often.
+            ydsGained = SneakGainYds!
+        Else
+            '-.3 to .2
+            ydsGained = (Int(Rnd(1) * 6) - 3) / 10
+        End If
     End If
 
     '-- FATIGUE NOT IMPLEMENTED
@@ -15994,8 +16001,8 @@ Sub Offense_PreventSafety
                 'QBSneak
                 playCall = 8
 
-				'-- REMOVE ME --
-				sneakSrc = 3: sneakDn = currDown: sneakTg = ydsToFirst
+                '-- REMOVE ME --
+                sneakSrc = 3: sneakDn = currDown: sneakTg = ydsToFirst
 
             Case 21 To 60
                 'Blast
@@ -16030,9 +16037,9 @@ Sub Offense_ShortYardage
         'QB sneak on 3rd / 4th down
         If d100% <= GetSneakChance% Then
             playCall = 8
-			
-			'-- REMOVE ME --
-			sneakSrc = 1: sneakDn = currDown: sneakTg = ydsToFirst
+            
+            '-- REMOVE ME --
+            sneakSrc = 1: sneakDn = currDown: sneakTg = ydsToFirst
         End If
 
     Else
@@ -16347,14 +16354,14 @@ Sub AdjustForRedZone ()
             ' If close to goal (inside 5) and in obvious run situation
             ' Keep the run, but maybe change type for variety
             'If ydLine >= 95 And currDown >= 3 And ydsToFirst <= 3 Then
-                ' 30% chance to change to QB Sneak
-                'If d100% <= 30 And ydsToFirst <= 1.32 Then
-                    'QB Sneak
-                    'playCall = 8
-					
-					'-- REMOVE ME --
-					'sneakSrc = 2: sneakDn = currDown: sneakTg = ydsToFirst
-                'End If
+            ' 30% chance to change to QB Sneak
+            'If d100% <= 30 And ydsToFirst <= 1.32 Then
+            'QB Sneak
+            'playCall = 8
+                    
+            '-- REMOVE ME --
+            'sneakSrc = 2: sneakDn = currDown: sneakTg = ydsToFirst
+            'End If
             'End If
 
             'Outside runs: Less room to work on perimeter
@@ -16449,7 +16456,7 @@ Sub AdjustForRedZone ()
             Select Case adjustRoll
 
                 Case 1 To 30
-					'QB Sneak only from about a yard out.
+                    'QB Sneak only from about a yard out.
                     '12-15% sneaks at 1 yard to go, 1% or less at 2+.
                     If ydsToFirst <= 1.32 Then
                         playCall = 8
@@ -16479,10 +16486,10 @@ Sub AdjustForRedZone ()
 
     End If
 
-	' 1st/2nd down and goal from about a yard out. Sneaks are on
+    ' 1st/2nd down and goal from about a yard out. Sneaks are on
     ' ~ 12.5% of these plays. The pass-to-run path above adds about
-	' 2%, so this adds 25/100 of the era scale (10% modern, 6% in 2019).
-	' 3rd/4th down is covered by the base short-yardage block.
+    ' 2%, so this adds 25/100 of the era scale (10% modern, 6% in 2019).
+    ' 3rd/4th down is covered by the base short-yardage block.
     If currDown <= 2 And ydsToFirst >= zoneDepth And ydsToFirst <= 1.32 Then
         If d100% <= (GetSneakEraPct%(teamYears(P1)) * 25) / 100 Then
             'QB Sneak
@@ -16492,8 +16499,8 @@ Sub AdjustForRedZone ()
             sneakSrc = 6: sneakDn = currDown: sneakTg = ydsToFirst
         End If
     End If
-	
-	
+    
+    
 End Sub
 
 
@@ -18886,18 +18893,7 @@ Sub CHOOSEQB (currTeam)
 
     'If we selected a QB
     If useRandomQB(currTeam) = 0 Then
-
-        For currBack = 0 To 9:
-
-            For currQB = 0 To 3
-                'Store the rushing index of other QB's
-                If rbacks$(currTeam, currBack) = qbacks$(currTeam, currQB) And currQB <> qbNumber(currTeam) Then
-                    qbRushIdx(currTeam, currQB) = currBack
-                End If
-            Next currQB
-
-        Next currBack
-
+        Call BuildQBRushIdx(currTeam)
     End If
 
 End Sub
@@ -20951,15 +20947,7 @@ Sub QBLINE ()
             qbRushIdx(P1, I) = -1
         Next I
 
-        For currBack = 0 To 9
-            For currQB = 0 To 3
-                If qbacks$(P1, currQB) <> "" And currQB <> qbNumber(P1) Then
-                    If rbacks$(P1, currBack) = qbacks$(P1, currQB) Then
-                        qbRushIdx(P1, currQB) = currBack
-                    End If
-                End If
-            Next currQB
-        Next currBack
+        Call BuildQBRushIdx(P1)
 
     End If
 
@@ -25209,6 +25197,39 @@ Function BallPosCmpFactor! ()
 
 End Function
 
+
+'----------------------------------------
+'         BuildQBRushIdx Function
+'----------------------------------------
+'Populates qbRushIdx(teamIdx, 0..3) with the row index
+'from the rusher list for each BENCHED QB.
+'-1 = no such QB, not in the rusher list, or the active QB.
+Sub BuildQBRushIdx (teamIdx)
+
+    Dim currQB, currBack, found
+
+    For currQB = 0 To 3
+
+        If qbacks$(teamIdx, currQB) <> "" And currQB <> qbNumber(teamIdx) Then
+
+            currBack = 0
+            found = 0
+
+            Do
+                If rbacks$(teamIdx, currBack) = qbacks$(teamIdx, currQB) Then
+                    qbRushIdx(teamIdx, currQB) = currBack
+                    found = 1
+                End If
+                currBack = currBack + 1
+            Loop Until found = 1 Or currBack > 9
+
+        End If
+
+    Next currQB
+
+End Sub
+
+
 '----------------------------------------
 '        CalcDefTOChance Function
 '----------------------------------------
@@ -25952,20 +25973,20 @@ Function GetRushYardage%
 
     If rushBase < 1 Then rushBase = 1
 
-	'RUSH FUDGE (added 2026-12-13)
-	'In NCAA replays, rusher yarddage i consistently
-	'0.55 yds / carry below real numbers
-    '	rushBase +1 adds about 0.3 yards
-	' 		 here we fudge with a number that 
-	'		closes that gap.
-    If ruleOptType = 0 Then 
-		rushFudge = 2 
-	Else 
-		rushFudge = 0
-	End If
+    'RUSH FUDGE (added 2026-12-13)
+    'In NCAA replays, rusher yarddage i consistently
+    '0.55 yds / carry below real numbers
+    '   rushBase +1 adds about 0.3 yards
+    '        here we fudge with a number that
+    '       closes that gap.
+    If ruleOptType = 0 Then
+        rushFudge = 2
+    Else
+        rushFudge = 0
+    End If
 
     rushBase = rushBase + rushFudge
-	
+    
     'rushBase = 1 to 38
     If rushBase <= 38 Then
 
@@ -26030,98 +26051,98 @@ Function GetRushYardage%
 
             GetRushYardage% = playYds
 
-		Else
-		
+        Else
+        
             ' *** REGULAR DEFENSE ***
-			
-			Call Rolld100(mainRoll)
+            
+            Call Rolld100(mainRoll)
 
-			If ((playCall <= 2 Or playCall >= 6) And mainRoll <= 50 And (coverage = 7 Or coverage = 9)) Or _
-			   ((playCall >= 3 And playCall <= 5) And (coverage = 8 And mainRoll <= 50) Or coverage = 10) Or _
-			   coverage = 11 Then
+            If ((playCall <= 2 Or playCall >= 6) And mainRoll <= 50 And (coverage = 7 Or coverage = 9)) Or _
+               ((playCall >= 3 And playCall <= 5) And (coverage = 8 And mainRoll <= 50) Or coverage = 10) Or _
+               coverage = 11 Then
 
-				Call BlitzYardageRun
+                Call BlitzYardageRun
 
-			Else
+            Else
 
-				If rushBase > 17 Then
+                If rushBase > 17 Then
 
-					playYds = Int(Rnd(1) * 48) + 1
+                    playYds = Int(Rnd(1) * 48) + 1
 
-					Select Case playYds
+                    Select Case playYds
 
-						Case 1 To 44
-							playYds = (Int(Rnd(1) * 11) - 1) - (((18 - rushBase) * 2) / 10)
+                        Case 1 To 44
+                            playYds = (Int(Rnd(1) * 11) - 1) - (((18 - rushBase) * 2) / 10)
 
-						Case 45
-							playYds = Int(Rnd(1) * 2 * rushBase) + 1
+                        Case 45
+                            playYds = Int(Rnd(1) * 2 * rushBase) + 1
 
-						Case 46 To 47
-							playYds = Int(Rnd(1) * rushBase) + 1
+                        Case 46 To 47
+                            playYds = Int(Rnd(1) * rushBase) + 1
 
-						Case 48
-							playYds = Int(Rnd(1) * 5 * rushBase) + 1
+                        Case 48
+                            playYds = Int(Rnd(1) * 5 * rushBase) + 1
 
-					End Select
+                    End Select
 
-				Else
+                Else
 
-					baseBrkawayChance = 10
+                    baseBrkawayChance = 10
 
-					'-- FATIGUE NOT IMPLEMENTED
-					'Increase chance based on defensive fatigue
-					fatigueBonus = 0
-					'fatigueBonus = CInt((1.0 - fatigueLevel%) * chanceScale)
+                    '-- FATIGUE NOT IMPLEMENTED
+                    'Increase chance based on defensive fatigue
+                    fatigueBonus = 0
+                    'fatigueBonus = CInt((1.0 - fatigueLevel%) * chanceScale)
 
-					adjBrkawayChance = baseBrkawayChance + fatigueBonus
+                    adjBrkawayChance = baseBrkawayChance + fatigueBonus
 
-					If d100% > (100 - Int(Rnd(1) * adjBrkawayChance)) Then
+                    If d100% > (100 - Int(Rnd(1) * adjBrkawayChance)) Then
 
-						' *** BREAKAWAY ***
-						'Chance of breakaway based on rusher's avg / skill
-						If d100% <= 50 Then
-							'Smaller yardage intervals
-							playYds = Int(Rnd(1) * brkawayYds(rushBase, 1)) + brkawayYds(rushBase, 2)
-						Else
-							'Bigger gains
-							playYds = Int(Rnd(1) * brkawayYds(rushBase, 3)) + brkawayYds(rushBase, 4)
-						End If
+                        ' *** BREAKAWAY ***
+                        'Chance of breakaway based on rusher's avg / skill
+                        If d100% <= 50 Then
+                            'Smaller yardage intervals
+                            playYds = Int(Rnd(1) * brkawayYds(rushBase, 1)) + brkawayYds(rushBase, 2)
+                        Else
+                            'Bigger gains
+                            playYds = Int(Rnd(1) * brkawayYds(rushBase, 3)) + brkawayYds(rushBase, 4)
+                        End If
 
-					Else
+                    Else
 
-						If playCall = 4 Or playCall = 5 Then
-							'Sweep / Option
-							I5 = 1
-						Else
-							I5 = 0
-						End If
+                        If playCall = 4 Or playCall = 5 Then
+                            'Sweep / Option
+                            I5 = 1
+                        Else
+                            I5 = 0
+                        End If
 
-						Call Rolld100(runRoll)
+                        Call Rolld100(runRoll)
 
-						'Find index for assigning yardage
-						I6 = 0
-						Do Until I6 > 13 Or runRoll <= stdRunYds(I5, I6)
-							I6 = I6 + 1
-						Loop
+                        'Find index for assigning yardage
+                        I6 = 0
+                        Do Until I6 > 13 Or runRoll <= stdRunYds(I5, I6)
+                            I6 = I6 + 1
+                        Loop
 
-						' Safeguard in case d100% exceeds the maximum cumulative value in the row
-						If I6 > 14 Then I6 = 14
+                        ' Safeguard in case d100% exceeds the maximum cumulative value in the row
+                        If I6 > 14 Then I6 = 14
 
-						' Map the final index to yards gained
-						playYds = I6 - 5
+                        ' Map the final index to yards gained
+                        playYds = I6 - 5
 
-						'Adjust gain based on rusher's avg / skill
-						If d100% <= rushModifier(0, rushBase) Then
-							playYds = playYds + rushModifier(1, rushBase)
-						End If
+                        'Adjust gain based on rusher's avg / skill
+                        If d100% <= rushModifier(0, rushBase) Then
+                            playYds = playYds + rushModifier(1, rushBase)
+                        End If
 
-					End If
+                    End If
 
-				End If ' Done with non-blitz yardage
+                End If ' Done with non-blitz yardage
 
-			End If 'Done with regular yardage
+            End If 'Done with regular yardage
 
-		End If 'Done with rushBase 38+
+        End If 'Done with rushBase 38+
 
     Else
 
@@ -26336,12 +26357,12 @@ Function GetSneakChance%
 
     sneakChance = (sneakChance * GetSneakEraPct%(teamYears(P1))) / 100
 
-	'Set chance for callign sneak plays in the "tush push"
-	'era. Data covers 2022-25 only, so earlier years keep
+    'Set chance for callign sneak plays in the "tush push"
+    'era. Data covers 2022-25 only, so earlier years keep
     'the scaled table. Team names must match the file exactly.
     If (teamYears(P1) >= 2022 And teamYears(P1) <= 2025) Then
-	
-		$teamName = RTrim$(Right$(gameTeams$(P1), Len(gameTeams$(P1)) - 3))
+
+        teamName$ = RTrim$(Right$(gameTeams$(P1), Len(gameTeams$(P1)) - 3))
 
         Select Case teamName$
 
@@ -26352,13 +26373,13 @@ Function GetSneakChance%
                 sneakChance = 39
 
             Case "PITTSBURGH"
-				If teamYears(P1) = 2025 Then
-					'Most calls of the "tush push" were taken
-					'by TE (Heyward), not the QB
-					sneakChance = 6
-				Else
-					sneakChance = 36
-				End If
+                If teamYears(P1) = 2025 Then
+                    'Most calls of the "tush push" were taken
+                    'by TE (Heyward), not the QB
+                    sneakChance = 6
+                Else
+                    sneakChance = 36
+                End If
 
             Case "DENVER"
                 sneakChance = 36
@@ -26368,14 +26389,14 @@ Function GetSneakChance%
     End If
 
     'Sneak on 17.4% of 3rd-and-1 plays (127% of average)
-	'and 24.7% of 4th-and-1 (90% of average)
+    'and 24.7% of 4th-and-1 (90% of average)
     If currDown = 4 Then
         sneakChance = (sneakChance * 127) / 100
     Else
         sneakChance = (sneakChance * 90) / 100
     End If
 
-    If sneakChance > 95 Then sneakChance = 95	
+    If sneakChance > 95 Then sneakChance = 95
 
     GetSneakChance% = sneakChance
 
@@ -26387,8 +26408,8 @@ End Function
 '        GetSneakEraPct% Function
 '----------------------------------------
 'This functions scales the chance for a
-'Before 2001 and 2017-21 are assumptions: 
-'	no data found to back this up. 
+'Before 2001 and 2017-21 are assumptions:
+'   no data found to back this up.
 'The same also applies college.
 Function GetSneakEraPct% (yr)
 
@@ -26404,8 +26425,8 @@ Function GetSneakEraPct% (yr)
             GetSneakEraPct% = 10 + ((yr - 2016) * 5)
 
         Case Else
-			'Data says 40% but 3% are not
-			'carried by the QB
+            'Data says 40% but 3% are not
+            'carried by the QB
             GetSneakEraPct% = 37
 
     End Select
@@ -26817,6 +26838,7 @@ Function RoundHalfUp% (decimal!)
 
 End Function
 
+
 '----------------------------------------
 '            RoundTo1 Function
 '----------------------------------------
@@ -26839,6 +26861,32 @@ End Function
 Function RoundTo2! (decimal!)
 
     RoundTo2! = Fix(decimal! * 100 + Sgn(decimal!) * .5) / 100
+
+End Function
+
+
+'----------------------------------------
+'          RunnerIsQB% Function
+'----------------------------------------
+'This function determines if the current
+'chosen runner is a QB.
+'Returns 1 when the rusher index from the
+'list is a quarterback, else 0.
+Function RunnerIsQB% (teamIdx, rowIdx)
+
+    Dim isQB
+
+    isQB = 0
+
+    If rowIdx = qbRushIdx(teamIdx, 0) Or rowIdx = qbRushIdx(teamIdx, 1) Or rowIdx = qbRushIdx(teamIdx, 2) Or rowIdx = qbRushIdx(teamIdx, 3) Then
+        isQB = 1
+    End If
+
+    If rbacks$(teamIdx, rowIdx) = qbacks$(teamIdx, qbNumber(teamIdx)) Then
+        isQB = 1
+    End If
+
+    RunnerIsQB% = isQB
 
 End Function
 
@@ -27024,17 +27072,17 @@ End Function
 '----------------------------------------
 '         SneakGainYds! Function
 '----------------------------------------
-'This function determines the gain on a 
+'This function determines the gain on a
 'SUCCESSFUL QB sneak, in whole yards.
-'	Of sneaks that gain 1+ yard:
-'		34% gain 1
-'		47% gain 2
-'		15% gain 3
-'		4% gain 4+ 
-'		(mean 1.9)
-'Failures (-.3 to .2) are handled by the 
+'   Of sneaks that gain 1+ yard:
+'       34% gain 1
+'       47% gain 2
+'       15% gain 3
+'       4% gain 4+
+'       (mean 1.9)
+'Failures (-.3 to .2) are handled by the
 'defense logic in the calling routine
-'Source: NFL 2022-25 (1,180 sneaks, nflverse + FTN charting): 
+'Source: NFL 2022-25 (1,180 sneaks, nflverse + FTN charting):
 Function SneakGainYds!
 
     Dim roll
