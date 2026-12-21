@@ -3591,10 +3591,10 @@ Sub FOOTBALL ()
 
                 End Select
 
-                'Era adjustment: 
+                'Era adjustment:
                 'Older sacks lost more yards (pro only)
                 ydsGained = ydsGained + GetSackYardsAdd%(ruleOptType, teamYears(P1))
-                
+
                 3541 '
                 Call YARDAGE
                 Call SACK
@@ -9340,7 +9340,7 @@ Sub INFO ()
     Locate LAST_ROW, 1
     Print Tab(80); " ";
     Locate , 1
-    Print "    LANCE HAFFNER / JASON LEONARD  1986-2026"; Tab(70); Left$(Time$, 5);
+    Print "    LANCE HAFFNER / JASON LEONARD  1986-2025"; Tab(70); Left$(Time$, 5);
     Locate 3, 1
     Color , 0
 
@@ -11030,7 +11030,7 @@ Sub GetValidRunner (teamIdx, rbIdx, checkPass, runnerStatus)
                 'College: keep chance follows how much of the QB's carries are designed runs
                 'keepShare = rbRushContrib(teamIdx, rbIdx)
                 'If rbIdx > 0 Then
-                    'keepShare = keepShare - rbRushContrib(teamIdx, rbIdx - 1)
+                'keepShare = keepShare - rbRushContrib(teamIdx, rbIdx - 1)
                 'End If
                 keepShare = GetQBGroupShare%(teamIdx)
                 keepChance = GetQBKeepPctColl%(qbMobility(teamIdx), keepShare, leagRat_GAME(teamIdx, 7), leagRat_GAME(teamIdx, 5))
@@ -25193,10 +25193,10 @@ Sub EndOfGame
 
     '-- REMOVE ME --
     'For tsT = 0 To 1
-        'Print #11, "TS team="; gameTeams$(tsT); " ra="; gameStatsTeam(tsT, 1); " ry="; gameStatsTeam(tsT, 2); " pa="; gameStatsTeam(tsT, 3); " sk="; sackStatsTeam(tsT, 0); " sy="; sackStatsTeam(tsT, 1); " pk="; qbTally(tsT, 0); " qk="; qbTally(tsT, 1); " qc="; qbTally(tsT, 2)
-        'qbTally(tsT, 0) = 0
-        'qbTally(tsT, 1) = 0
-        'qbTally(tsT, 2) = 0
+    'Print #11, "TS team="; gameTeams$(tsT); " ra="; gameStatsTeam(tsT, 1); " ry="; gameStatsTeam(tsT, 2); " pa="; gameStatsTeam(tsT, 3); " sk="; sackStatsTeam(tsT, 0); " sy="; sackStatsTeam(tsT, 1); " pk="; qbTally(tsT, 0); " qk="; qbTally(tsT, 1); " qc="; qbTally(tsT, 2)
+    'qbTally(tsT, 0) = 0
+    'qbTally(tsT, 1) = 0
+    'qbTally(tsT, 2) = 0
     'Next tsT
 
     Close #11
@@ -25601,7 +25601,7 @@ End Function
 '      EnforceFromFoulSpot% Function
 '----------------------------------------
 'This functio nis used to determine the
-' foul spot for penalties such as 
+' foul spot for penalties such as
 'offensive holding / illegal block
 '
 'NFL (2026 Official Playing Rules):
@@ -26404,31 +26404,31 @@ Function GetSackEraAdj% (isPro, eraYear)
         'College
         Select Case eraYear
 
-            Case Is < 1956: 
+            Case Is < 1956:
                 sackAdj = 3 'no data; design baseline 8%
-            Case 1956 To 1958: 
+            Case 1956 To 1958:
                 sackAdj = 2 'league 9.0 to 9.2%
-            Case 1959 To 1969: 
+            Case 1959 To 1969:
                 sackAdj = 3 'league 7.1 to 8.4%
-            Case 1970 To 1971: 
+            Case 1970 To 1971:
                 sackAdj = 2 'league 8.2 to 8.8%
-            Case 1972 To 1973: 
+            Case 1972 To 1973:
                 sackAdj = 1 'league 9.4 to 9.5%
-            Case 1974 To 1977: 
+            Case 1974 To 1977:
                 sackAdj = 0 'league 9.1 to 10.8%
-            Case 1978 To 1980: 
+            Case 1978 To 1980:
                 sackAdj = 1 'league 8.9 to 10.0%
-            Case 1981 To 1982: 
+            Case 1981 To 1982:
                 sackAdj = 2 'league 8.3 to 9.1%
-            Case 1983 To 1987: 
+            Case 1983 To 1987:
                 sackAdj = 3 'league 7.6 to 8.2%
-            Case 1988 To 2001: 
+            Case 1988 To 2001:
                 sackAdj = 4 'league 6.9 to 8.1%
-            Case 2002 To 2006: 
+            Case 2002 To 2006:
                 sackAdj = 5 'league 6.6 to 7.2%
-            Case 2007 To 2015: 
+            Case 2007 To 2015:
                 sackAdj = 6 'league 5.7 to 6.3%
-            Case Else: 
+            Case Else:
                 sackAdj = 5 '2016 on, league 6.2 to 6.8%
 
         End Select
@@ -26437,15 +26437,15 @@ Function GetSackEraAdj% (isPro, eraYear)
 
         'Pro
         Select Case eraYear
-            Case Is < 1928: 
+            Case Is < 1928:
                 sackAdj = 1 'league 9 to 11.5%, small noisy league
-            Case 1928 To 1987: 
+            Case 1928 To 1987:
                 sackAdj = 4 'league 7.2 to 9.3% (8.0 where no data)
-            Case 1988 To 2006: 
+            Case 1988 To 2006:
                 sackAdj = 5 'league 6.2 to 8.0%
-            Case 2007 To 2021: 
+            Case 2007 To 2021:
                 sackAdj = 6 'league 5.8 to 6.8%
-            Case Else: 
+            Case Else:
                 sackAdj = 5 '2022 on, league 6.8 to 7.2%
         End Select
 
@@ -26496,12 +26496,12 @@ End Function
 '----------------------------------------
 '        GetSackYardsAdd% Function
 '----------------------------------------
-'This function determines extra yards lost 
-'per sack by era (pro only). 
+'This function determines extra yards lost
+'per sack by era (pro only).
 'Real NFL yards per sack:
-'   8.2 (1970), 8.35 (1977), 7.9 (1980), 
+'   8.2 (1970), 8.35 (1977), 7.9 (1980),
 '   7.6 (1985), 7.0 (1990), 6.6 (1995 on);
-'Sack yardage lines are fitted to the modern 
+'Sack yardage lines are fitted to the modern
 'value of 6.65, so these are the gaps.
 Function GetSackYardsAdd% (isPro, eraYear)
 
@@ -26511,16 +26511,16 @@ Function GetSackYardsAdd% (isPro, eraYear)
 
         Select Case eraYear
 
-            Case Is <= 1980: 
+            Case Is <= 1980:
                 extra! = 1.5
 
-            Case 1981 To 1987: 
+            Case 1981 To 1987:
                 extra! = 1
 
-            Case 1988 To 1992: 
+            Case 1988 To 1992:
                 extra! = .5
 
-            Case Else: 
+            Case Else:
                 extra! = 0
 
         End Select
@@ -26530,7 +26530,7 @@ Function GetSackYardsAdd% (isPro, eraYear)
     wholeYds = Int(extra!)
 
     'A fraction is applied by a random draw so the average matches
-    If Rnd(1) < extra! - wholeYds Then 
+    If Rnd(1) < extra! - wholeYds Then
         wholeYds = wholeYds + 1
     End If
 
