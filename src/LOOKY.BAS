@@ -430,6 +430,7 @@ Sub StatsToScreen (teamName$, totalGames, statFormat, teamPower, SS)
 
     Print "RUSHING ATTEMPTS";
     Print Tab(45);
+
     'Team
     If statFormat = 0 Then
         Print Using "####"; allTeamStats!(0, 1);
@@ -437,6 +438,7 @@ Sub StatsToScreen (teamName$, totalGames, statFormat, teamPower, SS)
         Print Using "####"; allTeamStats!(0, 1) - sackStats!(0, 0);
     End If
     Print Tab(65);
+
     'Opponent
     If statFormat = 0 Then
         Print Using "####"; allTeamStats!(1, 1)
@@ -1397,6 +1399,10 @@ Sub StatsToScreen (teamName$, totalGames, statFormat, teamPower, SS)
 
     Call TITLE_STATS
 
+	totalIntRet = 0
+	totalIntYds = 0
+	totalIntTDs = 0
+
     Locate 3, 1: Color 12
     Print "INTERCEPTIONS     RET   YDS  YDS/RET  YDS/GAME   TD  LONG RET  AGAINST"
 
@@ -1412,6 +1418,9 @@ Sub StatsToScreen (teamName$, totalGames, statFormat, teamPower, SS)
 
             '            Ret   Yds
             Print Using "####  ####   "; statsGI(I1, 0); statsGI(I1, 1);
+			
+			totalIntRet = totalIntRet + statsGI(I1, 0)
+			totalIntYds = totalIntYds + statsGI(I1, 1)
 
             'Yds / Ret
             If statsGI(I1, 0) = 0 Then
@@ -1423,6 +1432,8 @@ Sub StatsToScreen (teamName$, totalGames, statFormat, teamPower, SS)
             'Yds / Gm, TD
             Print Using "      ###.#    ##    "; statsGI(I1, 1) / totalGames; statsGI(I1, 2);
 
+			totalIntTDs = totalIntTDs + statsGI(I1, 2)
+
             'Long Ret / Against
             Print Using "###"; statsLInt!(I1);
             Print statsLInt$(I1, 0); Tab(64); statsLInt$(I1, 1)
@@ -1430,6 +1441,9 @@ Sub StatsToScreen (teamName$, totalGames, statFormat, teamPower, SS)
         End If
 
     Next I1
+
+	Color 3
+    Print "TOTALS"; Tab(18); Using "####  ####                      ##"; totalIntRet; totalIntYds; totalTDs
 
     Color 15
     Locate LAST_ROW - 2, 27
@@ -1452,6 +1466,9 @@ Sub StatsToScreen (teamName$, totalGames, statFormat, teamPower, SS)
             Print sackName$(I1); Tab(20); Using "####          ####"; statsGS(I1, 0); statsGS(I1, 1)
         End If
     Next
+
+	Color 3
+    Print "TOTALS"; Tab(20); Using "####          ####"; sackStats!(1, 0); sackStats!(1, 1)
 
     Color 15
     Locate LAST_ROW - 2, 27

@@ -46,3 +46,4 @@ Dim numInts(9), numSacks(14), armRating(3)
 
 Dim rbName$(10), wrName$(6), qbName$(4), krName$(3), prName$(3)
 Dim punterName$(3), pkName$(2), intName$(9), sackName$(15)
+

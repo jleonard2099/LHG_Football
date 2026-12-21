@@ -378,7 +378,8 @@ Dim divTeamNames$(60), leagRecText$(60)
 '----------------------------------------
 Dim autoAccept, deadBall, defPenThisPlay
 Dim evalDown, flagOnPlay, freePlayYdsGained, freePlayYdsToFirst
-Dim koPenalty, openKickTeam, pendingFlag, prPenalty
+Dim koPenalty, openKickTeam
+Dim pendingFlag, prPenalty, rushFudge
 Dim spotFoul, spotFromGain
 Dim tbLine, tickerStart, winTeam
 
@@ -391,6 +392,9 @@ Dim pendingPenString$, scheduleFile$
 Dim hasRunFF(1), hasRunRBPass(1), hasRunRev(1)
 
 Dim Shared I4 As Single
+Dim Shared endYds As Single
+Dim Shared startYds As Single
+
 Dim Shared catchYL!, evalYdLine!
 Dim Shared infracOffset!, intRetYdsCredited!
 Dim Shared kickYL!, playYdLine!
@@ -409,7 +413,7 @@ Dim Shared defPlayer, enforceOnKO
 Dim Shared D, deferCompile, dLine
 Dim Shared displayGain, displayLoss
 Dim Shared earlyExit
-Dim Shared endAllGames, endYds, endZone, expCompPct
+Dim Shared endAllGames, endZone, expCompPct
 Dim Shared fgAttLine, fgSuccessChance, ffPctSuccess
 Dim Shared firstDownClockOpt, fleaFlicker, foulLine
 Dim Shared fumbTeam, fumbleRoll, fumbleChance, fumbPlayType, fumbleRating
@@ -430,7 +434,7 @@ Dim Shared kickPendingIsOffsides, kickPendingIsRetBase
 Dim Shared kickPendingType
 Dim Shared kickPrevLongYds, kickRetCredited
 Dim Shared lastConvChoice, lastPlayPenalty, lastPlayType, last2PlayType, last3PlayType, lastPlayYards
-Dim Shared lineToGainOffset, loseDown, nbrLines 
+Dim Shared lineToGainOffset, loseDown, nbrLines
 Dim Shared otEndDir, otPossBeforeInt, otPossBeforeSwap
 Dim Shared P1, passTypeCmpAdj, patGood
 Dim Shared pendingFoulTeam, pendingScore
@@ -451,10 +455,10 @@ Dim Shared receivingTeam, reuseConvChoice
 Dim Shared ruleOptColl, ruleOptPro, ruleOptType
 Dim Shared rushBase, rushEra
 Dim Shared scoreX0, scorePenaltyType, snapD, snapP1
-Dim Shared sndOpt, startYds, useTicker, windScreenDir
+Dim Shared sndOpt
 Dim Shared tdPenalty, toBeforeSnap, totalSTPenalties
-Dim Shared windCmpAdj, windFavorTeam
-	
+Dim Shared useTicker, windCmpAdj, windScreenDir, windFavorTeam
+    
 'The below 2 variables are related to scout report
 Dim Shared XD, XE
 

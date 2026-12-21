@@ -30,7 +30,7 @@ Sub ChooseTeam (yearNumber$, numberTeams, chosenIdx, teamName$)
         Print
         Locate , 12: Print "HIT <ENTER> TO USE PREVIOUS ID:"
 
-       If numberTeams > 0 Then 
+        If numberTeams > 0 Then
             Locate 12, 44
             Color 14, 4: Print yearNumber$
             Color 15
@@ -427,6 +427,8 @@ End Sub
 Sub ReadExtraData (teamYear$, teamIdx, dataOK)
 
     Shared stadium$
+
+    Shared teamAttendance&
 
     If Not _FileExists(diskPaths$(0) + DATA_FILE_NAME$ + "." + teamYear$) Then
 

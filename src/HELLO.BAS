@@ -1,7 +1,7 @@
 $Debug
 $Color:32
 
-Const GAME_VERSION$ = "7.36"
+Const GAME_VERSION$ = "7.37"
 Const MAX_FILES = 10240
 Const MAX_CAREER_YEARS = 15
 Const MAX_CONFERENCES = 40
@@ -58,9 +58,11 @@ DefInt A-Z
 '$Include: 'BoxRoutines.bi'
 '$Include: 'FileTeamSelection.bi'
 '$Include: 'Variables.bi'
-Dim rushFudge
+Dim Shared runOOB
 
-Dim Shared sneakSrc, sneakDn, sneakTg
+
+Dim Shared qbTally(1, 2)
+
 
 '$Include: 'MainRoutines.bi'
 '$Include: 'TITLE.bi'
@@ -118,7 +120,7 @@ Data PUNTS,PUNTING YARDS,AVERAGE PER PUNT
 Data F.G.'s MADE,F.G. ATTEMPTS,F.G. PERCENTAGE,E.P.'s MADE,E.P. ATTEMPTS,E.P. PERCENTAGE,LONGEST FIELD GOAL
 Data INTERCEPTIONS,SACKS
 Data NON-KICKERS,KICKERS,ALL PLAYERS
-Data FIRST DOWNS,RUSH ATTEMPTS,RUSHING YARDS,RUSHING AVERAGE,PASSING YARDS,TOTAL YARDS,PASS COMPLETION PCT.,FUMBLES,FUMBLES LOST,INTERCEPTIONS THROWN,TURNOVER RATIO,PENALTIES,PENALTY YARDAGE,SACKS ALLOWED,SACK YARDAGE
+Data FIRST DOWNS,RUSH ATTEMPTS,RUSHING YARDS,RUSHING AVERAGE,PASSING YARDS,TOTAL YARDS,PASS COMPLETION PCT.,FUMBLES,FUMBLES LOST,INTERCEPTIONS THROWN,TURNOVER RATIO,PENALTIES,PENALTY YARDAGE,sS ALLOWED,SACK YARDAGE
 Data OPP. FIRST DOWNS,OPP. RUSH ATTEMPTS,OPP. RUSHING YARDS,OPP. RUSHING AVERAGE,OPP. PASSING YARDS,OPP. TOTAL YARDS,OPP. PASS COMPLETION PCT.,OPP. FUMBLES,OPP. FUMBLES RECOVERED,INTERCEPTIONS,OPP. PENALTIES,OPP. PENALTY YARDAGE,SACKS
 Data SACK YARDAGE LOST,ALL-PURPOSE YARDS
 For I = 0 To 73:
@@ -488,15 +490,15 @@ Next I
 location$(1) = "HOME FIELD  "
 location$(2) = "NEUTRAL SITE"
 
-overtime$(0) = "NO OVERTIME                    "
-overtime$(1) = "15 MINUTE QUARTER              "
-overtime$(2) = "SUDDEN DEATH (1974-2009)       "
-overtime$(3) = "NCAA DIVISION I-AA (1996-2018) "
-overtime$(4) = "NCAA DIVISION I-AA (2019-2020) "
-overtime$(5) = "NCAA DIVISION I-AA (2021+)     "
-overtime$(6) = "MOD. REGULAR SEASON (2012-2016)"
-overtime$(7) = "MOD. REGULAR SEASON (2017+)    "
-overtime$(8) = "MOD. POSTSEASON (2010+)        "
+overtime$(0) = "NO OVERTIME                  "
+overtime$(1) = "15 MINUTE QUARTER            "
+overtime$(2) = "SUDDEN DEATH (1974-2011)     "
+overtime$(3) = "NCAA TIEBREAKER (1981-2018)  "
+overtime$(4) = "NCAA TIEBREAKER (2019-2020)  "
+overtime$(5) = "NCAA TIEBREAKER (2021+)      "
+overtime$(6) = "MOD. SD - REGULAR (2012-2016)"
+overtime$(7) = "MOD. SD - REGULAR (2017+)    "
+overtime$(8) = "MOD. SD - POSTSEASON (2010+) "
 
 modeAbbrev$(0) = "HH"
 modeAbbrev$(1) = "CV"
@@ -2068,7 +2070,6 @@ Sub FOOTBALL ()
                     endYds = startYds - ydsGained
                     Call MOVEBALL
 
-
                     'Yards gained is fixed at this point
                     '-- ADD IN "YARDS GAINED" PBP HERE
 
@@ -2585,8 +2586,8 @@ Sub FOOTBALL ()
 
     CheckPoss_OT:
     'Change of possession
-    'College - Setup next possession
-    'Pro - Evaluate score if other team has had the ball
+    'College - setup next possession
+    'Pro - evaluate score if other team has had the ball
     If isOT = 1 And ((overtimeOpt >= 3 And overtimeOpt <= 5) Or (overtimeOpt >= 6 And nbrPossOT(D) = 1) Or (overtimeOpt = 8 And otTDs(D) = 1)) Then
         GoTo 3364
     End If
@@ -3341,8 +3342,8 @@ Sub FOOTBALL ()
                 ydsGained = -1.0
                 playYdLine! = ydsGained + ydLine
 
-				pbpString$ = qbacks$(P1, qbNumber(P1)) + " TAKES THE SNAP AND "
-				
+                pbpString$ = qbacks$(P1, qbNumber(P1)) + " TAKES THE SNAP AND "
+                
                 If currDown = 4 Then
                     pbpString$ = pbpString$ + "RUNS OUT THE CLOCK"
                 Else
@@ -3483,6 +3484,7 @@ Sub FOOTBALL ()
 
             startYds = 100 - ydLine
             endYds = startYds - ydsGained
+
             Call MOVEBALL
 
             pbpString$ = ""
@@ -3558,11 +3560,9 @@ Sub FOOTBALL ()
             Call PASSBALL(playDir)
 
             Call Rolld100(sackRoll)
+           
+            sackChance = passCovAdj(3, playCall - 8, coverage) + leagRat_GAME(P1, 5) + leagRat_GAME(D, 6) + GetSackEraAdj%(ruleOptType, teamYears(P1))
 
-            'Team ratings and passCovAdj alone leaves sacks coming in too rare.
-            'sackEraAdj inflates them to occur at their actual %'s
-            sackEraAdj = 5
-            sackChance = passCovAdj(3, playCall - 8, coverage) + leagRat_GAME(P1, 5) + leagRat_GAME(D, 6) + sackEraAdj
             screenSackRoll = Int(Rnd(1) * 1000) + 1
 
             'SACKED
@@ -3575,21 +3575,26 @@ Sub FOOTBALL ()
                 playType = 1
                 isSack = 1
 
-                If playCall = 12 Or playCall = 15 Then
-                    '4-12 yards
-                    ydsGained = (Int(Rnd(1) * 9) + 4)
-                End If
+                Select Case playCall
+                
+                    Case 12, 15
+                        '4-12 yards
+                        ydsGained = (Int(Rnd(1) * 9) + 4)
 
-                If playCall = 10 Or playCall = 9 Or playCall = 13 Then
-                    '3-7 yards
-                    ydsGained = (Int(Rnd(1) * 5) + 3)
-                End If
+                    Case 9, 10, 13
+                        '3-7 yards
+                        ydsGained = (Int(Rnd(1) * 5) + 3)
 
-                If playCall = 11 Or playCall = 14 Or playCall = 16 Or playCall = 17 Or playCall = 18 Then
-                    '4-9 yards
-                    ydsGained = (Int(Rnd(1) * 6) + 4)
-                End If
+                    Case 11, 14, 16, 17, 18
+                        '4-9 yards
+                        ydsGained = (Int(Rnd(1) * 6) + 4)
 
+                End Select
+
+                'Era adjustment: 
+                'Older sacks lost more yards (pro only)
+                ydsGained = ydsGained + GetSackYardsAdd%(ruleOptType, teamYears(P1))
+                
                 3541 '
                 Call YARDAGE
                 Call SACK
@@ -3622,8 +3627,6 @@ Sub FOOTBALL ()
 
             'FORCED TO SCRAMBLE / RUN
             Call Rolld100(scrambleRoll)
-
-            'Print #11, "SCRAMBLE CHECK: playCall="; playCall; " roll="; scrambleRoll; " chance="; scrambleChance(GetQBRushPct%(qbacks$(P1, qbNumber(P1)))); " mob="; qbMobility(P1)
 
             'Determine chance of QB scramble / run
             If playCall <> 13 And scrambleRoll <= scrambleChance(GetQBRushPct%(qbacks$(P1, qbNumber(P1)))) Then
@@ -3944,9 +3947,8 @@ Sub FOOTBALL ()
                         End If
 
                         3586 '
-                        'ADDED AFTER REPLAYS OF 5-24-93 <-- ???
-                        '1-in-3 Chance And Pro Game = adjust by 1
-                        If Int(Rnd(1) * 3) + 1 = 1 And ruleOptType > 0 Then
+                        'Pro = adjust yds by 1 every 3 plays
+                        If ruleOptType > 0 And Int(Rnd(1) * 3) + 1 = 1 Then
                             ydsGained = ydsGained - 1
                         End If
 
@@ -4293,31 +4295,8 @@ Sub FOOTBALL ()
                         'Track punt yards (quick kick)
                         gameStatsTeam(P1, 8) = gameStatsTeam(P1, 8) + ydsGained
 
-                        fairCatchZone = 0
-
-                        Select Case ruleOptType
-
-                            Case 0
-                                'College
-                                If ruleOptColl <= 10 Then
-                                    fairCatchLine = 80
-                                Else
-                                    fairCatchLine = 75
-                                End If
-
-                            Case Is >= 1
-                                'Pro
-                                If ruleOptPro <= 8 Then
-                                    fairCatchLine = 80
-                                Else
-                                    fairCatchLine = 75
-                                End If
-
-                        End Select
-
-                        If catchYL! > fairCatchLine Then
-                            'Inside the fair catch area (20/25 yd line)
-                            fairCatchZone = 1
+                        If catchYL! > (80 - YDS_TOLERANCE!) Then
+                            'Kicks inside the 20
                             gameStatsTeam(P1, 29) = gameStatsTeam(P1, 29) + 1
                         End If
 
@@ -4396,7 +4375,6 @@ Sub FOOTBALL ()
 
             'PUNTSNAP
             Select Case puntChoice
-
 
                 Case 2, 3
 
@@ -4619,7 +4597,7 @@ Sub FOOTBALL ()
                     '10-25 yd loss
                     ydsGained = (Int(Rnd(1) * 16) + 10) * -1
                 Else
-                    '0-10 yd loss
+                    '5-15 yd loss
                     ydsGained = (Int(Rnd(1) * 11) + 5) * -1
                 End If
 
@@ -4641,7 +4619,7 @@ Sub FOOTBALL ()
 
                 End If
 
-                If playYdLine! <= YDS_TOLERANCE! And playYdLine! >= (10 + YDS_TOLERANCE!) Then
+                If playYdLine! <= YDS_TOLERANCE! And playYdLine! >= (-10 + YDS_TOLERANCE!) Then
 
                     pbpString$ = "IT'S BLOCKED IN THE END ZONE!"
                     Call PBP
@@ -4791,53 +4769,11 @@ Sub FOOTBALL ()
                         'Track punt yards
                         gameStatsTeam(P1, 8) = gameStatsTeam(P1, 8) + ydsGained
 
-                        Call Rolld100(puntChance)
-
-                        Select Case ruleOptType
-
-                            Case 0
-                                'College
-                                If ruleOptColl <= 10 Then
-                                    fairCatchLine = 80
-                                Else
-                                    fairCatchLine = 75
-                                End If
-
-                            Case Is >= 1
-                                'Pro
-                                If ruleOptPro <= 8 Then
-                                    fairCatchLine = 80
-                                Else
-                                    fairCatchLine = 75
-                                End If
-
-                        End Select
-
                         resultLine! = ydsGained + ydLine
 
                         If resultLine! > (80 - YDS_TOLERANCE!) Then
                             'Kicks inside the 20
                             gameStatsTeam(P1, 29) = gameStatsTeam(P1, 29) + 1
-                        End If
-
-                        fairCatchZone = 0
-
-                        If resultLine! > fairCatchLine Then
-                            'We're in the fair catch zone, but let's ensure it makes sense to call
-
-                            'For older rulesets that didn't auto-grant a touchback,
-                            'only call fair catch outside the 10 yard line.
-                            If ((ruleOptType > 0 And ruleOptPro < 9) Or (ruleOptType = 0 And ruleOptColl < 11)) And _
-                                resultLine! <= (90 - YDS_TOLERANCE!) Then
-                                fairCatchZone = 1
-                            End If
-
-                            'For newer rule sets, we would take the fair catch
-                            'anywhere in the allowed zone because it gives us touchback
-                            If ((ruleOptType > 0 And ruleOptPro >= 9) Or (ruleOptType = 0 And ruleOptColl >= 11)) Then
-                                fairCatchZone = 1
-                            End If
-
                         End If
 
                         If ydsGained > gameStatsTeam(P1, 26) Then
@@ -4851,17 +4787,14 @@ Sub FOOTBALL ()
                         End If
 
                         'See if punt can be returned
-                        If (puntChoice = 1 And d100% < 50) Or _
-                            (fairCatchZone = 1 And d100% < 75) Or _
-                            (ydsGained + ydLine >= 90 And puntChance <= 5) Or _
-                            (ydsGained + ydLine < fairCatchLine And puntChance > 65) Or _
-                            puntDefChoice = 2 Then
-                            ' ** DO NOT RETURN:
-                            ' - 50% of pnnts away from return man
-                            ' - 75% of punts inside the fair catch zone
-                            ' - 5% of punts inside the 10
-                            ' - 35% of punts outside fair catch zone
-                            ' - Punt Safe formation
+                        ' ** DO NOT RETURN:
+                        ' - 80% of punts away from the return man (original game)
+                        ' - Punt Safe formation
+                        ' - Otherwise the real chance by landing spot and era (PuntNoReturnPct%)
+                        If (puntChoice = 1 And d100% <= 80) Or _
+                            puntDefChoice = 2 Or _
+                            d100% <= PuntNoReturnPct%(100 - resultLine!) Then
+
                             penOnPlay = 0
                             Call PuntNotReturned(fairCatchZone, puntChoice, penOnPlay)
 
@@ -7035,9 +6968,6 @@ Sub FOOTBALL ()
     isOffHold = 0
     isIllBlock = 0
 
-
-
-
     Select Case playType
 
         Case 1
@@ -7547,7 +7477,7 @@ Sub FOOTBALL ()
             End Select
 
             scorePenaltyType = 0
-            playSegment = 0
+            'playSegment = 0
 
         End If
 
@@ -7971,6 +7901,7 @@ Sub FOOTBALL ()
         If scorePenaltyType > 0 Then
 
             scorePenaltyType = 0
+            pendingFlag = 0
 
             'Touchdown stands; it was already announced before the penalty decision
             pendingScore = 1
@@ -8237,21 +8168,23 @@ Sub FOOTBALL ()
             'Check overtime score
             gameOver = 0
 
-            If isOT = 0 And quarter = 5 And score(0, 0) <> score(1, 0) Then
+            'If isOT = 0 And quarter = 5 And (score(0, 0) <> score(1, 0) Or overtimeOpt = 0) Then
+            If isOT = 0 And quarter = 5 And _
+                ((overtimeOpt > 0 And score(0, 0) <> score(1, 0)) Or (overtimeOpt = 0)) Then
 
-                'Regular Game, Not Tied
+                'Regular Game, Not Tied | Tied Game with no overtime
                 gameOver = 1
 
             Else
 
-                'Sudden Death, single quarter over
-                If (overtimeOpt = 1 And quarter = 6 And gameClock! = 0) Then
+                'Single quarter overtime | Sudden Death - quarter finished
+                If (overtimeOpt = 1 Or overtimeOpt = 2) And (quarter = 6 And gameClock! = 0) Then
                     gameOver = 1
                 End If
 
                 'Sudden Death, Score Not Tied
-                If ((overtimeOpt = 1 Or overtimeOpt = 2) And score(0, 0) <> score(1, 0)) Then
-                    'gameOver = 1
+                If overtimeOpt = 2 And score(0, 0) <> score(1, 0) Then
+                    gameOver = 1
                 End If
 
                 'NCAA | Modified Sudden Death (Reg)
@@ -8310,6 +8243,23 @@ Sub FOOTBALL ()
                         'We won't print this but if it's a 0 value,
                         'we'll end up right back here.
                         gameClock! = 900
+
+                        'In early years of adoption, the tiebreaker started each
+                        'possession on the opponent's 15 (per a Christian Science
+                        'Monitor report), and was moved to the 25 in 1985 (per
+                        'NCAA News 9/30/1996);
+                        'Before 1996, it was used only in championships and adopted
+                        'by some I-AA/II/III conferences.
+                        If overtimeOpt = 3 And ((ruleOptType = 0 And ruleOptColl <= 3) Or _
+                            (ruleOptType <> 0 And teamYears(impactTeam) < 1985)) Then
+                            '1st and 10 from the 15
+                            ydLine = 85
+                        Else
+                            '1st and 10 from the 25
+                            ydLine = 75
+                        End If
+
+                        ydsToScore = 100 - ydLine
 
                         '1st and 10 from the 25
                         ydLine = 75
@@ -8795,8 +8745,6 @@ Sub FOOTBALL ()
                 'Update the game clock display
                 Call DisplayClockDown
 
-                scoreDiff = score(P1, 0) - score(D, 0)
-
                 If afterConv = 0 Then
                     choice = 1
                     Call TwoMinDecision(choice)
@@ -8849,12 +8797,11 @@ Sub FOOTBALL ()
 
                         playSegment = 3
 
-                        If teamYears(P1) < 1990 Then
+                        If SpikeSupported% = 1 Then
+                            pbpString$ = "HE LINES UP QUICKLY AND SPIKES THE BALL"
+                        Else
                             'Throwaway pass
                             pbpString$ = "HE STEPS BACK AND THROWS IT OUT-OF-BOUNDS"
-                        Else
-                            'Spiking was legal in 1990
-                            pbpString$ = "HE LINES UP QUICKLY AND SPIKES THE BALL"
                         End If
                         Call PBP
 
@@ -8871,10 +8818,10 @@ Sub FOOTBALL ()
                         If warningTime = 1 Then
                             warningTime = 0
                         Else
-                            If teamYears(P1) < 1990 Then
-                                Call AddPossessionTime(P1, 7, 9)
-                            Else
+                            If SpikeSupported% = 1 Then
                                 Call AddPossessionTime(P1, 6, 8)
+                            Else
+                                Call AddPossessionTime(P1, 7, 9)
                             End If
                         End If
 
@@ -11079,33 +11026,90 @@ Sub GetValidRunner (teamIdx, rbIdx, checkPass, runnerStatus)
             'These passing scenarios will generate scrambles / etc.
             Call Rolld100(keepRoll)
 
-            If keepRoll <= GetQBKeepPct%(qbMobility(teamIdx)) Then
+            If ruleOptType = 0 Then
+                'College: keep chance follows how much of the QB's carries are designed runs
+                'keepShare = rbRushContrib(teamIdx, rbIdx)
+                'If rbIdx > 0 Then
+                    'keepShare = keepShare - rbRushContrib(teamIdx, rbIdx - 1)
+                'End If
+                keepShare = GetQBGroupShare%(teamIdx)
+                keepChance = GetQBKeepPctColl%(qbMobility(teamIdx), keepShare, leagRat_GAME(teamIdx, 7), leagRat_GAME(teamIdx, 5))
+            Else
+                keepChance = GetQBKeepPctPro%(qbMobility(teamIdx))
+            End If
+
+            If keepRoll <= keepChance Then
+
+                '-- REMOVE ME --
+                qbTally(teamIdx, 1) = qbTally(teamIdx, 1) + 1
 
                 runnerStatus = 0
                 doneChecking = 1
 
             Else
+                'A failed keep roll hands the run to a regular back
+                'The QB's file carry share includes scrambles, sneaks and
+                'kneels, which the game generates separately, so the call
+                'stays a run instead of turning into a pass
 
-                Call Rolld100(RN0)
+                '-- REMOVE ME --
+                qbTally(teamIdx, 2) = qbTally(teamIdx, 2) + 1
 
-                Select Case RN0
 
-                    Case 0 To 12
-                        playCall = 10
+                vrReroll = 0
 
-                    Case 13 To 25
-                        playCall = 13
+                vrTries = 0
 
-                    Case 26 To 85
-                        playCall = 11
+                Do
 
-                    Case 86 To 100
-                        playCall = 12
+                    Call Rolld100(carrContrib)
+                    vrPick = 9
+                    For I = 9 To 0 Step -1
+                        If carrContrib <= rbRushContrib(teamIdx, I) Then
+                            vrPick = I
+                        End If
+                    Next I
 
-                End Select
+                    vrOK = 0
+                    If rbacks$(teamIdx, vrPick) <> qbacks$(teamIdx, qbNumber(teamIdx)) Then
+                        If vrPick <> qbRushIdx(teamIdx, 0) And vrPick <> qbRushIdx(teamIdx, 1) And vrPick <> qbRushIdx(teamIdx, 2) And vrPick <> qbRushIdx(teamIdx, 3) Then
+                            vrOK = 1
+                        End If
+                    End If
 
-                runnerStatus = 1
-                doneChecking = 1
+                    vrTries = vrTries + 1
+
+                Loop Until vrOK = 1 Or vrTries >= 10
+
+                If vrOK = 1 Then
+                    rbIdx = vrPick
+                    vrReroll = 1
+                End If
+
+                If vrReroll = 0 Then
+
+                    Call Rolld100(RN0)
+
+                    Select Case RN0
+
+                        Case 0 To 12
+                            playCall = 10
+
+                        Case 13 To 25
+                            playCall = 13
+
+                        Case 26 To 85
+                            playCall = 11
+
+                        Case 86 To 100
+                            playCall = 12
+
+                    End Select
+
+                    runnerStatus = 1
+                    doneChecking = 1
+
+                End If
 
             End If
 
@@ -11160,6 +11164,21 @@ Sub GetValidRunner (teamIdx, rbIdx, checkPass, runnerStatus)
         End If
 
     Loop Until doneChecking = 1
+
+
+    '-- REMOVE ME --
+    'TALLY: runner pick results per team-game (read and zeroed in the TS print)
+    If runnerStatus = 0 Or runnerStatus = 1 Then
+        qbTally(teamIdx, 0) = qbTally(teamIdx, 0) + 1
+        If runnerStatus = 1 Then
+            'qbTally(teamIdx, 2) = qbTally(teamIdx, 2) + 1
+        Else
+            If rbIdx = qbRushIdx(teamIdx, 0) Or rbIdx = qbRushIdx(teamIdx, 1) Or rbIdx = qbRushIdx(teamIdx, 2) Or rbIdx = qbRushIdx(teamIdx, 3) Then
+                'qbTally(teamIdx, 1) = qbTally(teamIdx, 1) + 1
+            End If
+        End If
+    End If
+
 
 End Sub
 
@@ -11688,16 +11707,16 @@ End Sub
 Sub DecideFGBlock (fgFormation)
 
     Dim blockScore
-    Dim scoreAfterFG, scoreDiff
+    Dim scoreAfterFG, scoreDiffDef
     Dim threshold
 
     blockScore = 0
     fgFormation = 2
 
-    scoreDiff = score(D, 0) - score(P1, 0)
+    scoreDiffDef = score(D, 0) - score(P1, 0)
 
     ' A made FG adds 3 to the offense, so the NEW diff would be:
-    scoreAfterFG = scoreDiff - 3
+    scoreAfterFG = scoreDiffDef - 3
 
     If ruleOptType = 0 Then
         threshold = BLOCK_THRESHOLD_COLLEGE
@@ -12802,7 +12821,6 @@ End Sub
 ' - FUTURE: base play time on yardage for every play type at once, and check
 'plays per game against NFL averages before and after.
 '---------------------------------------------------------------------------
-
 Sub ApplyClockRunoff ()
 
     If playSegment = 0 Then
@@ -12855,6 +12873,17 @@ Sub ApplyClockRunoff ()
 
         'playSegment 1 to 3
         timeElapsed! = 27 - (playSegment * 5) + (Int(Rnd(1) * 5) + 1)
+
+        'Out-of-bounds with the clock stopping - charge by the play's length
+        '(real NFL: about 6 seconds for short plays, about 8 at 30+ yards)
+        If playSegment = 5 And runOOB = 1 Then
+            timeElapsed! = timeElapsed! + 1
+            If ydsGained > 15 Then
+                timeElapsed! = timeElapsed! + (ydsGained - 15) / 10
+            End If
+        End If
+
+
         timeElapsed! = timeElapsed! - playTimeCharged!
         If timeElapsed! < 0 Then timeElapsed! = 0
         gameClock! = gameClock! - timeElapsed!
@@ -12921,8 +12950,9 @@ End Sub
 Sub ComputerDefense (defEra)
 
     Dim bigLeadClock, protectLead, preventClock
+    Dim scoreDiffOff
 
-    scoreDiff = score(P1, 0) - score(D, 0)
+    scoreDiffOff = score(P1, 0) - score(D, 0)
 
     If quarter = 4 Then
 
@@ -12954,8 +12984,8 @@ Sub ComputerDefense (defEra)
         End If
 
         If ydLine < 80 And _
-            ((scoreDiff <= -10 And gameClock! <= preventClock) Or _
-            (scoreDiff <= -17 And gameClock! <= bigLeadClock)) Then
+            ((scoreDiffOff <= -10 And gameClock! <= preventClock) Or _
+            (scoreDiffOff <= -17 And gameClock! <= bigLeadClock)) Then
 
             'Protect lead late in the game
             coverage = 6
@@ -12970,7 +13000,7 @@ Sub ComputerDefense (defEra)
 
             '2-minute warning: implemented 1942 for NFL
             'Even without it in college, strategy will be about the same
-            Call TwoMinDefense(scoreDiff)
+            Call TwoMinDefense(scoreDiffOff)
 
         Else
 
@@ -12996,13 +13026,21 @@ End Sub
 'to team variables
 Sub TwoMinDecision (menuChoice)
 
-    Dim menuMax
+    Dim maxPts, menuMax
+    Dim scoreDiffDef, scoreDiffOff
 
     Call YARDLINE
 
     teamRushPct = leagRat_GAME(P1, 7)
+    maxPts = MaxPtsPerScore%
 
     menuChoice = 1
+
+    If ThrowAwaySupported% = 1 Then
+        menuMax = 4
+    Else
+        menuMax = 3
+    End If
 
     'If pbpDelay! > 0 Then
     If playerMode <> 2 And pbpDelay! >= 0 Then
@@ -13013,10 +13051,12 @@ Sub TwoMinDecision (menuChoice)
         Locate , 14: Print "2 - TIME OUT "; gameTeams$(P1); " ";
         Locate , 43: Print timeouts(P1)
         Locate , 14: Print "3 - HURRY UP OFFENSE"
-        If teamYears(P1) < 1990 Then
-            Locate , 14: Print "4 - THROW AWAY PASS"
-        Else
-            Locate , 14: Print "4 - SPIKE THE BALL"
+        If menuMax = 4 Then
+            If SpikeSupported% = 1 Then
+                Locate , 14: Print "4 - SPIKE THE BALL"
+            Else
+                Locate , 14: Print "4 - THROW AWAY PASS"
+            End If
         End If
         If Not IsDefensePC Then
             Locate , 14: Print "5 - TIME OUT "; gameTeams$(D); " ";
@@ -13030,7 +13070,7 @@ Sub TwoMinDecision (menuChoice)
     'Therefore, you will see checks if gameClock < 120 before taking TOs
     If IsOffensePC Then
 
-        scoreDiff = score(P1, 0) - score(D, 0)
+        scoreDiffOff = score(P1, 0) - score(D, 0)
 
         If quarter = 2 Then
             '2nd quarter
@@ -13040,16 +13080,16 @@ Sub TwoMinDecision (menuChoice)
 
             'Offense is within a score, outside the 35 - Modern era
             'Offense is behind, outside the 15 (easy FG range or med/long pass)
-            If (scoreDiff >= 0 And scoreDiff <= 8 And ydLine > 65 And teamRushPct < 65) Or _
-                (scoreDiff <= 0 And ydLine > 85) Then
+            If (scoreDiffOff >= 0 And scoreDiffOff <= maxPts And ydLine > 65 And teamRushPct < 65) Or _
+                (scoreDiffOff <= 0 And ydLine > 85) Then
 
                 If playSegment < 4 Then
                     'Clock running but not worth timeout yet
                     If timeouts(P1) > 0 And gameClock! < 20 * (timeouts(P1) + 1) Then
                         menuChoice = 2
                     ElseIf timeouts(P1) = 0 And gameClock! < TwoMinuteStart! And _
-                        currDown < 4 And scoreDiff >= -21 And scoreDiff <= 8 Then
-                        If d100% < CalcOffSpikeChance(scoreDiff) Then
+                        currDown < 4 And scoreDiffOff >= -(3 * maxPts) And scoreDiffOff <= maxPts Then
+                        If menuMax = 4 And d100% < CalcOffSpikeChance(scoreDiffOff) Then
                             menuChoice = 4
                         Else
                             menuChoice = 3
@@ -13064,16 +13104,16 @@ Sub TwoMinDecision (menuChoice)
                 'Outside the scoring range - the half is still ending,
                 'so a team that can score shouldn't sit in a huddle
                 If playSegment < 4 And gameClock! < TwoMinuteStart! And _
-                    scoreDiff >= -21 And scoreDiff <= 8 Then
+                     scoreDiffOff >= -(3 * maxPts) And scoreDiffOff <= maxPts Then
 
                     'A team that receives the 2nd half kickoff is happy to run
                     'out the clock when tied or ahead
-                    If Not (P1 = (1 - openKickTeam) And scoreDiff >= 0) Then
+                    If Not (P1 = (1 - openKickTeam) And scoreDiffOff >= 0) Then
                         If timeouts(P1) > 0 And gameClock! < 40 Then
                             'Late enough that saving clock beats saving the timeout
                             menuChoice = 2
                         ElseIf timeouts(P1) = 0 And currDown < 4 And gameClock! < 40 Then
-                            If d100% < CalcOffSpikeChance(scoreDiff) Then
+                            If d100% < CalcOffSpikeChance(scoreDiffOff) Then
                                 menuChoice = 4
                             Else
                                 menuChoice = 3
@@ -13093,13 +13133,13 @@ Sub TwoMinDecision (menuChoice)
             'Offense is behind; they NEED to score fast
             'A choice only matters while the clock is running (playSegment < 4);
             'after an incompletion or out of bounds the default (huddle) stands
-            If scoreDiff < 0 And playSegment < 4 Then
+            If scoreDiffOff < 0 And playSegment < 4 Then
                 'Clock running but not worth timeout yet
                 If timeouts(P1) > 0 And gameClock! < 20 * (timeouts(P1) + 1) Then
                     menuChoice = 2
                 ElseIf timeouts(P1) = 0 And gameClock! < TwoMinuteStart! And _
-                    currDown < 4 And scoreDiff >= -21 Then
-                    If d100% < CalcOffSpikeChance(scoreDiff) Then
+                    currDown < 4 And scoreDiffOff >= -(3 * maxPts) Then
+                    If d100% < CalcOffSpikeChance(scoreDiffOff) Then
                         menuChoice = 4
                     Else
                         menuChoice = 3
@@ -13117,7 +13157,7 @@ Sub TwoMinDecision (menuChoice)
         Do
             I$ = GetKeyPress$
             menuChoice = Val(I$)
-        Loop Until menuChoice >= 1 And menuChoice <= 4
+        Loop Until menuChoice >= 1 And menuChoice <= menuMax
 
         Screen , , 0, 0
 
@@ -13131,7 +13171,7 @@ Sub TwoMinDecision (menuChoice)
         If IsDefensePC Then
 
             'Determine if we should take TO
-            scoreDiff = score(D, 0) - score(P1, 0)
+            scoreDiffDef = score(D, 0) - score(P1, 0)
 
             If playSegment < 4 And timeouts(D) > 0 And gameClock! < TwoMinuteStart! Then
 
@@ -13141,7 +13181,7 @@ Sub TwoMinDecision (menuChoice)
                     'its own territory and facing 3rd or 4th down, or else deep
                     'in its own territory on any down
                     If ydLine < 50 And (currDown >= 3 Or ydLine < 25) Then
-                        If d100% < CalcDefTOChance(scoreDiff, menuChoice) Then
+                        If d100% < CalcDefTOChance(scoreDiffDef, menuChoice) Then
                             menuChoice = 5
                         End If
                     End If
@@ -13150,9 +13190,9 @@ Sub TwoMinDecision (menuChoice)
                     'Trailing by up to 2 scores: consider a timeout
                     'Tied: only when the offense is likely to give the ball back soon
                     '(in its own territory on 3rd or 4th down, or deep in its own territory)
-                    If (scoreDiff < 0 And scoreDiff >= -14) Or _
-                       (scoreDiff = 0 And ydLine < 50 And (currDown >= 3 Or ydLine < 25)) Then
-                        If d100% < CalcDefTOChance(scoreDiff, menuChoice) Then
+                    If (scoreDiffDef < 0 And scoreDiffDef >= -(2 * maxPts)) Or _
+                       (scoreDiffDef = 0 And ydLine < 50 And (currDown >= 3 Or ydLine < 25)) Then
+                        If d100% < CalcDefTOChance(scoreDiffDef, menuChoice) Then
                             menuChoice = 5
                         End If
                     End If
@@ -13165,7 +13205,7 @@ Sub TwoMinDecision (menuChoice)
             Do
                 I$ = GetKeyPress$
                 defChoice = Val(I$)
-            Loop Until defChoice = 5 Or Not (defChoice >= 1 And defChoice <= 4)
+            Loop Until defChoice = 5 Or Not (defChoice >= 1 And defChoice <= menuMax)
 
             If defChoice = 5 Then
                 menuChoice = 5
@@ -13551,6 +13591,7 @@ End Sub
 Sub MOVEBALL ()
 
     Dim ydLineTemp
+    Dim oobChance, isKneel
 
     'If pbpDelay! <> 0 Then
     If pbpDelay! >= 0 Then
@@ -13605,112 +13646,108 @@ Sub MOVEBALL ()
 
         I$ = ""
 
-        If ydsToScore <= 0 Then
+        If endYds <= 0 Then
             ydsToScore = 0
         Else
 
-            ydsToScore = ydsToScore + 1
+            'Where the play ended
+            '(the loop leaves its counter one step past end)
+            ydsToScore = endYds
 
             Call YARDLINE
 
             runOOB = 0
 
-            RN0 = Int(Rnd(1) * 28) + 1
+            'Kneel: playType 1 with playCall 9 (playCall 9 with playType 2 is a hitch)
+            isKneel = (kneelPlay = 1 Or (playType = 1 And playCall = 9))
 
-            'Tackle phrases:
-            '   4 of 28 go out of bounds (14.3%), close to the NFL rate
-            '   for runs and catches combined (about 13-14%).
-            ' TO DO: separate chances for runs (~6%), catches (~22%)
-            '   and scrambles (~33%).
-            Select Case RN0
-
-                Case 1: I$ = "IS TACKLED"
-
-                Case 2:
-                    I$ = "IS PUSHED OUT-OF-BOUNDS"
-                    runOOB = 1
-
-                Case 3: I$ = "IS HIT"
-
-                Case 4: I$ = "GOES DOWN"
-
-                Case 5: I$ = "IS GANG TACKLED"
-
-                Case 6: I$ = "IS STOPPED"
-
-                Case 7: I$ = "IS TRIPPED UP"
-
-                Case 8: I$ = "IS WRAPPED UP"
-
-                Case 9: I$ = "IS RIDDEN DOWN"
-
-                Case 10: I$ = "IS LEVELED"
-
-                Case 11: I$ = "IS PULLED DOWN"
-
-                Case 12: I$ = "IS HAULED DOWN"
-
-                Case 13:
-                    I$ = "IS FORCED OUT"
-                    runOOB = 1
-
-                Case 14: I$ = "IS SNOWED UNDER"
-
-                Case 15: I$ = "IS THROWN DOWN"
-
-                Case 16: I$ = "IS POPPED"
-
-                Case 17: I$ = "IS SMACKED"
-
-                Case 18: I$ = "IS SLAMMED"
-
-                Case 19:
-                    I$ = "IS PUSHED OUT"
-                    runOOB = 1
-
-                Case 20:
-                    I$ = "IS KNOCKED OUT-OF-BOUNDS"
-                    runOOB = 1
-
-                Case 21: I$ = "IS BROUGHT DOWN"
-
-                Case 22: I$ = "IS DRAGGED DOWN"
-
-                Case 23: I$ = "IS TAKEN DOWN"
-
-                Case 24: I$ = "IS WRESTLED DOWN"
-
-                Case 25: I$ = "IS STOOD UP"
-
-                Case 26: I$ = "IS CUT DOWN"
-
-                Case 27: I$ = "IS SWARMED"
-
-                Case 28: I$ = "IS DROPPED"
-
-            End Select
-
-            If runOOB = 1 Then
-                fumbPlayType = -1
-
-                'a kneel never goes out of bounds
-                If playCall = 9 Then
-                    runOOB = 0
+            'Out-of-bounds chance by play
+            If isKneel Then
+                oobChance = 0
+            Else
+                If playCall >= 1 And playCall <= 8 Then
+                    'Designed runs
+                    oobChance = 6
+                Else
+                    If playCall >= 9 And playCall <= 18 Then
+                        If isSack = 1 Or ydsGained <= 0 Then
+                            'Sacks and losses
+                            oobChance = 2
+                        Else
+                            If playContext = 9 Then
+                                'Scrambles
+                                oobChance = 36
+                            Else
+                                'Catches
+                                oobChance = 22
+                            End If
+                        End If
+                    Else
+                        'Anything else (returns, fakes): previous rate
+                        oobChance = 14
+                    End If
                 End If
+            End If
+
+            If d100% <= oobChance Then
+
+                runOOB = 1
+
+                RN0 = Int(Rnd(1) * 4) + 1
+
+                Select Case RN0
+                    Case 1: I$ = "IS PUSHED OUT-OF-BOUNDS"
+                    Case 2: I$ = "IS FORCED OUT"
+                    Case 3: I$ = "IS PUSHED OUT"
+                    Case 4: I$ = "IS KNOCKED OUT-OF-BOUNDS"
+                End Select
+
+                fumbPlayType = -1
 
                 'Check if clock should be stopped
                 If OutOfBoundsStopsClock% = 1 Then
                     playSegment = 5
                 End If
+
+            Else
+
+                RN0 = Int(Rnd(1) * 24) + 1
+
+                Select Case RN0
+                    Case 1: I$ = "IS TACKLED"
+                    Case 2: I$ = "IS HIT"
+                    Case 3: I$ = "GOES DOWN"
+                    Case 4: I$ = "IS GANG TACKLED"
+                    Case 5: I$ = "IS STOPPED"
+                    Case 6: I$ = "IS TRIPPED UP"
+                    Case 7: I$ = "IS WRAPPED UP"
+                    Case 8: I$ = "IS RIDDEN DOWN"
+                    Case 9: I$ = "IS LEVELED"
+                    Case 10: I$ = "IS PULLED DOWN"
+                    Case 11: I$ = "IS HAULED DOWN"
+                    Case 12: I$ = "IS SNOWED UNDER"
+                    Case 13: I$ = "IS THROWN DOWN"
+                    Case 14: I$ = "IS POPPED"
+                    Case 15: I$ = "IS SMACKED"
+                    Case 16: I$ = "IS SLAMMED"
+                    Case 17: I$ = "IS BROUGHT DOWN"
+                    Case 18: I$ = "IS DRAGGED DOWN"
+                    Case 19: I$ = "IS TAKEN DOWN"
+                    Case 20: I$ = "IS WRESTLED DOWN"
+                    Case 21: I$ = "IS STOOD UP"
+                    Case 22: I$ = "IS CUT DOWN"
+                    Case 23: I$ = "IS SWARMED"
+                    Case 24: I$ = "IS DROPPED"
+                End Select
+
             End If
 
             'Dynamic PBP except for victory formation
-            If playCall <> 9 Then
+            If Not isKneel Then
 
                 If ydsToScore >= 100 Then
 
                     pbpString$ = "THE BALL CARRIER " + I$
-                    'displayLoss = RoundHalfUp%(-ydLine)
                     displayLoss = RoundHalfUp%(ydsToScore - 100)
 
                     If displayLoss = 0 Then
@@ -13728,7 +13765,14 @@ Sub MOVEBALL ()
                         pbpString$ = "AND HE " + I$ + " AT THE"
 
                         Call YARDLINE
-                        roundedTeamYd = RoundHalfUp%(ydLineTeam)
+
+                        'Round the field spot like the snap does,
+                        'then make it a side-of-field number
+                        roundedTeamYd = RoundHalfUp%(100 - ydsToScore)
+
+                        If roundedTeamYd > 50 Then
+                            roundedTeamYd = 100 - roundedTeamYd
+                        End If
 
                         If roundedTeamYd <= 1 Then
                             pbpString$ = pbpString$ + " 1 YARD LINE"
@@ -14230,7 +14274,9 @@ End Sub
 ' routine being called.
 Sub DEF_DownDistanceLogic
 
-    Dim matched
+    Dim matched, scoreDiffDef
+
+    scoreDiffDef = score(D, 0) - score(P1, 0)
 
     matched = 0
 
@@ -14405,7 +14451,7 @@ Sub DEF_DownDistanceLogic
 
             If ydLine >= 68 Then
 
-                If (quarter = 4 And score(D, 0) - score(P1, 0) > 10) Or (quarter >= 3 And score(D, 0) - score(P1, 0) > 21) Then
+                If (quarter = 4 And scoreDiffDef > 10) Or (quarter >= 3 And scoreDiffDef > 21) Then
 
                     matched = 1
                     Call Rolld100(RN0)
@@ -14640,6 +14686,8 @@ End Sub
 'a human user make their choice as applicable.
 Sub GetPATChoice (userChoice)
 
+    Dim scoreDiffOff
+    
     'Default value (no choice made)
     userChoice = 0
 
@@ -14649,17 +14697,11 @@ Sub GetPATChoice (userChoice)
         userChoice = 2
     Else
 
-        'NFL - Prior to 1994 OR College Rules
-        If ruleOptType = 1 And ruleOptPro < 4 Then
+        'No 2-point try allowed
+        If TwoPtTrySupported% = 0 Then
 
-            'If the user has chosen modern NCAA overtime,
-            'respect their choice and alternate 2-pt conversion
-            If OTTwoPointRequired% = 1 Then
-                userChoice = 2
-            Else
-                '2 PT conversion not a rule
-                userChoice = 1
-            End If
+            '2 PT conversion not a rule
+            userChoice = 1
 
         Else
 
@@ -14684,7 +14726,7 @@ Sub GetPATChoice (userChoice)
                     userChoice = 1
 
                     'Determine score deficit
-                    scoreDiff = score(P1, 0) - score(D, 0)
+                    scoreDiffOff = score(P1, 0) - score(D, 0)
 
                     ' ***** When to "Go for TWO" *****
 
@@ -14693,15 +14735,15 @@ Sub GetPATChoice (userChoice)
                         ' 4th quarter, down by 9 and 10 minutes left
                         ' 4th quarter, down by 5 and 7 minutes left
                         ' 4th quarter, down by 2 and 2 minutes left
-                        If quarter = 4 And (scoreDiff = -9 And gameClock! < 600) Or _
-                            (scoreDiff = -5 And gameClock! < 420) or _
-                            (scoreDiff = -2 And gameClock! < 120) Then
+                        If quarter = 4 And (scoreDiffOff = -9 And gameClock! < 600) Or _
+                            (scoreDiffOff = -5 And gameClock! < 420) or _
+                            (scoreDiffOff = -2 And gameClock! < 120) Then
                             userChoice = 2
                         End If
 
                         'Mod Sudden Death, Down by 1
                         'That is, 1st team scored; a 2-pt conversion is the only way to win
-                        If isOT = 1 And overtimeOpt = 8 And scoreDiff = -1 Then
+                        If isOT = 1 And overtimeOpt = 8 And scoreDiffOff = -1 Then
                             userChoice = 2
                         End If
 
@@ -14712,18 +14754,18 @@ Sub GetPATChoice (userChoice)
 
                         ' 3rd / 4th quarter, down by 18
                         ' 4th quarter, down by 16
-                        If (quarter >= 3 And scoreDiff = -18) Or (quarter = 4 And scoreDiff = -16) Then
+                        If (quarter >= 3 And scoreDiffOff = -18) Or (quarter = 4 And scoreDiffOff = -16) Then
                             userChoice = 2
                         Else
                             '1) down by 2
                             '2) ahead by 5 | 12
-                            If scoreDiff = -2 Or scoreDiff = 1 Or scoreDiff = 5 Or scoreDiff = 12 Then
+                            If scoreDiffOff = -2 Or scoreDiffOff = 1 Or scoreDiffOff = 5 Or scoreDiffOff = 12 Then
                                 userChoice = 2
                             Else
                                 'Anytime outside the final 2-min warning
                                 If Not (quarter = 4 And gameClock! > 240 Or quarter < 4) Then
                                     'down by 1 | 4 | 5 | 8 | 10 | 13
-                                    If scoreDiff = -1 Or scoreDiff = -4 Or scoreDiff = -5 Or scoreDiff = -8 Or scoreDiff = -10 Or scoreDiff = -13 Then
+                                    If scoreDiffOff = -1 Or scoreDiffOff = -4 Or scoreDiffOff = -5 Or scoreDiffOff = -8 Or scoreDiffOff = -10 Or scoreDiffOff = -13 Then
                                         userChoice = 2
                                     End If
                                 End If
@@ -15167,53 +15209,73 @@ End Sub
 Sub ComputerOffense ()
 
     ' *** INITIALIZATION & CONSTANTS ***
-    Dim inFGRange, inLongFGRange
-    Dim teamRushPct
+    Dim inFGRange, inNormFGRange, maxPts
+    Dim passForceBelow, teamRushPct
+    Dim scoreDiffDef, scoreDiffOff
+
+    scoreDiffDef = score(D, 0) - score(P1, 0)
+    scoreDiffOff = score(P1, 0) - score(D, 0)
 
     fgAttLine = (117 - fgLimit% + goalPostAdj)
     inFGRange = fgAttLine - 3
-    inLongFGRange = fgAttLine + 10
+    inNormFGRange = 68 + goalPostAdj 'fgAttLine + 10
 
-    scoreDiff = score(P1, 0) - score(D, 0)
     teamRushPct = leagRat_GAME(P1, 7)
+    maxPts = MaxPtsPerScore%
 
-    'Increase run % based on AI tendency for
-    'special scenarios favoring a pass choice
+    baseAdj! = -1
+
+    'Increase run / pass % balance
+    '  rushAdjAI - factor the AI tendency
+    '    to favor passes in special scenarios
+    '  passForceBelow = teams below this threshold
+    '    will pass on long downs instead of run
     If ruleOptType = 0 Then
+
+        passForceBelow = 50
 
         Select Case teamRushPct
 
             Case Is <= 44
-                rushAdjAI = 10
+                rushAdjAI = 8
 
             Case 45 To 54
-                rushAdjAI = 20
+                rushAdjAI = 10
 
             Case 55 To 57
-                rushAdjAI = 29
+                rushAdjAI = 17
 
             Case Is >= 58
-                rushAdjAI = 18
+                rushAdjAI = 8
 
         End Select
 
     Else
 
-        Select Case teamRushPct
+        passForceBelow = 60
 
-            Case Is <= 44
-                rushAdjAI = 20
+        'Scale rush % to fit actual data (1999-2025)
+        rushAdjAI = CInt(6.7 + 0.15 * teamRushPct)
 
-            Case 45 To 54
-                rushAdjAI = 30
+        If teamYears(P1) < 1999 Then
+            rushAdjAI = rushAdjAI + 8
+        End If
 
-            Case 55 To 57
-                rushAdjAI = 40
+        'Select Case teamRushPct
 
-            Case Is >= 58
-                rushAdjAI = 24
+        'Case Is <= 44:
+        'rushAdjAI = 20
 
-        End Select
+        'Case 45 To 54:
+        'rushAdjAI = 30
+
+        'Case 55 To 57:
+        'rushAdjAI = 40
+
+        'Case Is >= 58:
+        'rushAdjAI = 24
+
+        'End Select
 
     End If
 
@@ -15274,15 +15336,13 @@ Sub ComputerOffense ()
     '--------------------
     ' 4th QUARTER
     '--------------------
-
     'Offense leading, Defense no timeouts,
-    'the clock limits for each down are checked below (kneelClock!)
-    'If quarter = 4 And timeouts(D) = 0 And score(P1, 0) > score(D, 0) And gameClock! <= 35 * (4 - currDown) Then
+    'Check clock limits for each down (kneelClock!)
     If quarter = 4 And timeouts(D) = 0 And score(P1, 0) > score(D, 0) Then
 
         If currDown < 4 Then
-            'Downs 1-3: each kneel burns full clock, but only if the
-            'defense can't call a timeout
+            'Downs 1-3: each kneel burns full clock,
+            'but only if DEF can't call a timeout
             kneelClock! = 33 * (4 - currDown)
             If timeouts(D) = 0 Then
                 canKneel = 1
@@ -15290,20 +15350,20 @@ Sub ComputerOffense ()
                 canKneel = 0
             End If
         Else
-            '4th down: the ball is turned over and the clock stops on the change of possession,
-            'so only the play's own time runs
+            '4th down: the ball is turned over and the clock stops
+            'on change of possession. Only the play's own time runs
             If teamYears(P1) >= 1979 Then
-                'The QB runs out the clock before going down: at least 8 secs of play time
+                'The QB runs out the clock before going down (~8 secs time)
                 kneelClock! = 8
             Else
-                'Before 1979 there is no kneel (run plays are used instead): 3-7 secs of play time
+                'Before 1979 there is no kneel; run plays are used instead (3-7 secs time)
                 kneelClock! = 3
             End If
             canKneel = 1
         End If
 
         'Don't kneel just before the two-minute warning
-        'the clock would stop at 2:00 and the down would be wasted
+        'Clock would stop at 2:00 and the down would be wasted
         If (quarter = 2 Or quarter >= 4) And warningTime = 0 And gameClock! > 120 Then
             canKneel = 0
         End If
@@ -15351,8 +15411,8 @@ Sub ComputerOffense ()
 
         ' *** TWO-MINUTE WARNING ***
         '---------------------------
-        'Down by >= 4
-        If score(D, 0) - score(P1, 0) > 3 Then
+        'Trailing by 4+; FG won't tie
+        If scoreDiffDef > 3 Then
             If quarter >= 4 Then
                 GoTo 8880
             End If
@@ -15361,8 +15421,8 @@ Sub ComputerOffense ()
             End If
         End If
 
-        'Score Tied or Down
-        If score(D, 0) - score(P1, 0) >= 0 Then
+        'Tied or trailing by 1-3 points
+        If scoreDiffDef >= 0 Then
             GoTo 8885
         End If
 
@@ -15377,45 +15437,47 @@ Sub ComputerOffense ()
             playCall = 4
         End If
 
-        'In FG range, < 22 secs to go, 2nd Qtr | 4th Qtr Tie | Overtime
-        If ydLine >= inFGRange And gameClock! <= 22 And (quarter = 2 Or quarter > 4 Or (quarter = 4 And scoreDiff = 0)) Then
+        '< 22 secs to go, leading in OT quarter, in FG range
+        '(2nd Qtr and ties go to 8885 first; victory formation is checked before this)
+        If gameClock! <= 22 And (quarter = 2 Or quarter > 4 Or (quarter = 4 And scoreDiffOff = 0)) And _
+            ydLine >= inFGRange Then
             'Field Goal
             playCall = 20
         End If
 
-        '4th Down, >= 3 Yds to go, In FG range, Pro | NCAA After 1960 (FG's uncommon before 1960)
-        If currDown = 4 And RoundHalfUp%(ydsToFirst) >= 3 And ydLine >= inFGRange And ydLine < 87 And _
-           (ruleOptType <> 0 Or (ruleOptType = 0 And teamYears(1) > 1960 And teamYears(0) > 1960)) Then
+        '4th Down, In FG range, >= 3 Yds to go
+        If currDown = 4 And FGCommonEra% = 1 And _
+            ydLine >= inFGRange And _
+            RoundHalfUp%(ydsToFirst) >= 3 Then
             'Field Goal
             playCall = 20
         End If
 
-        'Outside LONG FG range, 4th Down
-
+        '4th Down, Outside FG range
         If currDown = 4 And ydLine < inFGRange Then
             'Punt
             playCall = 19
         End If
 
-        '4th Down, Leading late, 4th In FG range, Pro | NCAA After 1960 (FG's uncommon before 1960)
-        'It adds points, and the other team gets the ball after a kickoff instead of at the spot.
-        If currDown = 4 And quarter = 4 And scoreDiff > 0 And ydLine >= inFGRange And _
-           (ruleOptType <> 0 Or (ruleOptType = 0 And teamYears(1) > 1960 And teamYears(0) > 1960)) Then
+        '4th Down, In FG range, leading late
+        'A FG adds points, and the other team gets a kickoff instead of at the spot.
+        If currDown = 4 And FGCommonEra% = 1 And ydLine >= inFGRange And _
+            quarter = 4 And scoreDiffOff > 0 Then
             'Field Goal
             playCall = 20
             GoTo 8800
         End If
 
+        '4th down, 4th Qtr, in the lead, 40+ yds from end zone
+        If currDown = 4 And quarter = 4 And scoreDiffOff > 0 And (100 - ydLine) >= 40 Then
 
-        'Leading inside the final 2 minutes of regulation:
-        'Punt on 4th down unless the ball is too close for a normal punt
-        If currDown = 4 And quarter = 4 And scoreDiff > 0 And (100 - ydLine) >= 40 Then
-
-            '...or a short conversion would give a fresh set of downs
-            'to run the clock and force the defense to burn timeouts
             ydsToGo = RoundHalfUp%(ydsToFirst)
 
             goForIt = 0
+
+            'If a short conversion is available, go for it
+            'to earn a fresh set of downs, run the clock
+            'and force the defense to burn timeouts
             If (ydsToGo <= 1 And ydLine >= 50) Or _
                (ydsToGo <= 2 And ydLine >= 55) Or _
                (ydsToGo <= 3 And ydLine >= 60) Then
@@ -15423,18 +15485,17 @@ Sub ComputerOffense ()
             End If
 
             If goForIt = 1 Then
-                'Short-yardage mix (includes QB sneak on 4th and 1)
+                'Short-yardage mix
                 Call Offense_ShortYardage
             Else
+                'Punt
                 playCall = 19
             End If
-            'Keep the 4th-down decision made above; skip the regular
-            'run/pass selection at 8827
-            If currDown = 4 Then GoTo 8800
 
         End If
 
-
+        'End with leading team's choice
+        GoTo 8800
 
     Else
 
@@ -15450,7 +15511,7 @@ Sub ComputerOffense ()
         ' DOWN AND DISTANCE LOGIC
         '-------------------------
         If ruleOptType = 0 Then
-            'Balanced College teams run about 50%
+            'Balanced College teams run about 65%
             rushPctThreshold = 65
         Else
             'Balanced Pro teams run about 55%
@@ -15466,16 +15527,17 @@ Sub ComputerOffense ()
 
             ' *** Long Yardage ***
             '---------------------
-            '4th Qtr+, Inside Opponent's field, Down by 11+
-            If quarter >= 4 And ydLine >= 50 And score(D, 0) - score(P1, 0) > 10 Then
-                'Average teams pass on 4th when down
+            '4th Qtr+, Opponent's field, Down by more than FG + TD
+            'Prioritize pass to get 1 of 2 TDs needed
+            If quarter >= 4 And ydLine >= 50 And scoreDiffDef > maxPts + 3 Then
+                'Most teams pass on 4th to score
                 If teamRushPct < rushPctThreshold Then
                     GoTo 8833
                 End If
             End If
 
-            '3rd Qtr+, Inside Opponent's 45, Down by 15+
-            If quarter >= 3 And ydLine >= 55 And score(D, 0) - score(P1, 0) > 14 Then
+            '3rd Qtr+, Inside Opponent's 45, Down by 2 TDs
+            If quarter >= 3 And ydLine >= 55 And scoreDiffDef > (2 * maxPts) Then
                 'Average teams run with only 4 yds to go
                 If teamRushPct >= rushPctThreshold And ydsToFirst <= 4 Then
                     GoTo 8827
@@ -15484,8 +15546,8 @@ Sub ComputerOffense ()
                 End If
             End If
 
-            'Down by 4 or More, Inside Red Zone
-            If currDown = 4 And quarter = 4 And score(D, 0) - score(P1, 0) >= 4 And ydLine >= 80 + goalPostAdj Then
+            '4th Qtr+, Inside Red Zone, FG won't tie
+            If currDown = 4 And quarter >= 4 And ydLine >= 80 + goalPostAdj And scoreDiffDef > 3 Then
                 'Average teams run with only 3 yds to go
                 If teamRushPct >= rushPctThreshold And ydsToFirst <= 3 Then
                     GoTo 8827
@@ -15494,14 +15556,15 @@ Sub ComputerOffense ()
                 End If
             End If
 
-            ' Trailing 4-17: Default to FG while there's time to still score
-            If (ruleOptType <> 0 Or (ruleOptType = 0 And teamYears(1) > 1960 And teamYears(0) > 1960)) Then
+            ' Trailing by 4 - 2 TD's: Default to FG while there's time to score
+            If FGCommonEra% = 1 Then
 
                 If quarter >= 3 And quarter <= 4 And ydLine >= inFGRange And _
-                    scoreDiff <= -4 And scoreDiff >= -17 Then
+                    scoreDiffOff <= -4 And scoreDiffOff >= -(2 * maxPts + 3) Then
 
                     'Bigger deficit = more time needed after the FG
-                    If scoreDiff >= -11 Then
+                    'FG makes it a 1 score game
+                    If scoreDiffOff >= -(maxPts + 3) Then
                         fgMinClock! = 240
                         fgShortKickPct = 60
                     Else
@@ -15535,13 +15598,13 @@ Sub ComputerOffense ()
             '(Everyone runs)
 
             '1 Yd To Go, In FG range, 3 Pt. Lead
-            If ydsToFirst <= 1 And ydLine >= inFGRange And ydLine < 87 And scoreDiff <= 3 And scoreDiff > 0 Then
+            If ydsToFirst <= 1 And ydLine >= inFGRange And scoreDiffOff <= 3 And scoreDiffOff > 0 Then
                 'Go for it!
                 GoTo 8827
             End If
 
-            '<= 2 Yds to Go, Long FG range, Down by 11+
-            If quarter >= 4 And ydLine >= inLongFGRange And ydLine < inFGRange And ydsToFirst <= 2 And score(D, 0) - score(P1, 0) >= 11 Then
+            '<= 2 Yds to Go, Long FG range, Down by more than 2 scores
+            If quarter >= 4 And ydLine >= inFGRange And ydLine < inNormFGRange And ydsToFirst <= 2 And scoreDiffDef > 2 * maxPts Then
                 GoTo 8827
             End If
 
@@ -15550,45 +15613,42 @@ Sub ComputerOffense ()
                 GoTo 8827
             End If
 
-
             ' *** Field Goal Decisions ***
             '------------------------------
+            If FGCommonEra% = 1 Then
 
-            '4th Qtr | OT
-            '---------------
-            'Pro | NCAA After 1960 (FG's uncommon before 1960)
-            If (ruleOptType <> 0 Or (ruleOptType = 0 And teamYears(1) > 1960 And teamYears(0) > 1960)) Then
-
-                'In FG range, Score = 3 Pt. Margin,
-                If quarter >= 4 And ydLine >= inFGRange And scoreDiff <= 3 And scoreDiff >= -3 Then
+                '4th Qtr | OT
+                '---------------
+                'In FG range, 3 Pt. Margin,
+                If quarter >= 4 And ydLine >= inFGRange And scoreDiffOff <= 3 And scoreDiffOff >= -3 Then
                     'Field Goal
                     playCall = 20
                     GoTo 8800
                 End If
 
-                'In FG range, Score = 3 Pt. Deficit
-                If quarter >= 4 And ydLine >= inFGRange And score(D, 0) - score(P1, 0) <= 3 Then
+                'In FG range, OFF in the Lead
+                If quarter >= 4 And ydLine >= inFGRange And scoreDiffDef <= 3 Then
                     'Field Goal
                     playCall = 20
                     GoTo 8800
                 End If
 
-                '<5 Minutes, Long FG range, Down by 1-10
-                If quarter >= 4 And gameClock! < 300 And ydLine >= inLongFGRange And ydLine < inFGRange And _
-                    score(D, 0) - score(P1, 0) <= 10 And score(D, 0) - score(P1, 0) > 0 Then
-
-                    If ruleOptType = 0 And teamYears(1) > 1960 And teamYears(0) > 1960 Then
-                        playCall = 20
-                    Else
-                        playCall = 19
-                    End If
+                '<5 Minutes, Long FG range, Down by more than 1 score, but a FG makes it 1 score
+                If quarter >= 4 And gameClock! < 300 And ydLine >= inFGRange And ydLine < inNormFGRange And _
+                    scoreDiffDef > maxPts And scoreDiffDef <= maxPts + 3 Then
+                    'Field Goal
+                    playCall = 20
                     GoTo 8800
                 End If
 
-                '>= 3 Yds To Go, <= 49 Yd Att
+                'Any Qtr
+                '---------------
+                '>= 3 Yds To Go
                 If currDown = 4 And ydsToFirst >= 3 Then
-                    'Take all attempts < 49 yards; 40% of attempts 50-59 yds
-                    If (ydLine >= 68 + goalPostAdj) Or (ydLine >= 58 + goalPostAdj And ydLine < 68 + goalPostAdj And d100% < 40) Then
+                    'Normal FG range: always kick (49 yds or less, modern)
+                    'Long FG range: 40% (50-59 yds, modern)
+                    'If (ydLine >= inNormFGRange) Or (ydLine > inFGRange And ydLine < inNormFGRange And d100% <= 40) Then
+                    If (ydLine >= inNormFGRange) Or (ydLine >= 58 + goalPostAdj And ydLine < inNormFGRange And d100% <= 40) Then
                         'Field Goal
                         '-- Most field goals are done here
                         playCall = 20
@@ -15600,10 +15660,10 @@ Sub ComputerOffense ()
 
             ' *** Default to Punt ***
             '------------------------
-            'Outside FG range
+            'Punt if the FG would be longer than fgLimit - 3 yds
+            '(ydLine is towards the goal, so fgAttLine + 3 is a shorter kick)
             If currDown = 4 And ydLine < fgAttLine + 3 Then
                 'Punt
-                '-- Most punts are done here
                 playCall = 19
                 GoTo 8800
             End If
@@ -15620,93 +15680,87 @@ Sub ComputerOffense ()
                 End If
             End If
 
-        End If
+        Else
+            '----------------------
+            '### 1ST - 3RD DOWN ###
+            '----------------------
+            'Extreme run-heavy team (74%+)
+            d1Thresh = 74
+            d2Thresh = 80
 
-
-        '----------------------
-        '### 1ST - 3RD DOWN ###
-        '----------------------
-        'Extreme run-heavy team (70%+)
-        d1Thresh = 70
-        d2Thresh = 80
-
-        If (currDown = 1 And teamRushPct >= d1Thresh) Or (currDown <= 2 And teamRushPct >= d2Thresh) Then
-            GoTo 8827
-        End If
-
-        ' *** Short Yardage ***
-        '----------------------
-        '(Everyone runs)
-
-        'All Team's - Inside 8 Yd Line
-        If ydLine <= 8 Then
-            GoTo 8827
-        End If
-
-        ' 2nd/3rd Down, Very Short Yardage
-        d2Thresh = 3
-
-        If (currDown = 2 And ydsToFirst < d2Thresh) Or (currDown = 3 And ydsToFirst < 2) Then
-            GoTo 8827
-        End If
-
-        'Consolidated check for heavier rush teams
-        If teamRushPct >= rushPctThreshold Then
-
-            If ruleOptType = 0 Then
-                ' COLLEGE: Tighter windows (more plays fall through)
-                If (currDown = 2 And ydsToFirst >= 3 And ydsToFirst <= 8) Or _
-                   (currDown = 3 And ydsToFirst >= 2 And ydsToFirst <= 3) Then
-                    GoTo 8827
-                End If
-                ' 2nd-and-9+: Falls through
-                ' 3rd-and-4+: Falls through
-            Else
-                ' NFL: Wider windows (current behavior)
-                If (currDown = 2 And ydsToFirst >= 3 And ydsToFirst <= 12) Or _
-                   (currDown = 3 And ydsToFirst >= 2 And ydsToFirst <= 5) Then
-                    GoTo 8827
-                End If
-                ' 2nd-and-13+: Falls through
-                ' 3rd-and-6+: Falls through
+            If (currDown = 1 And teamRushPct >= d1Thresh) Or (currDown <= 2 And teamRushPct >= d2Thresh) Then
+                GoTo 8827
             End If
 
-        End If
+            ' *** Short Yardage ***
+            '----------------------
+            '(Everyone runs)
 
+            ' 2nd/3rd Down, Very Short Yardage
+            d2Thresh = 3
 
-        ' *** Long Yardage ***
-        '----------------------
-        '1st Down, >= 11 Yds
-        If (currDown = 1 And ydsToFirst > 10) And teamRushPct <= rushPctThreshold Then
-            'Balanced / passing team will mostly pass
-            GoTo 8833
-        End If
-
-        'Very run-heavy teams (60+) caught by earlier check
-        d2Thresh = 10
-
-        If currDown = 2 And ydsToFirst >= d2Thresh Then
-            If teamRushPct > 60 And ydsToFirst <= 12 Then
-                'Run on 2nd 10-12 Yds
+            If (currDown = 2 And RoundHalfUp%(ydsToFirst) < d2Thresh) Or (currDown = 3 And RoundHalfUp%(ydsToFirst) < 2) Then
                 GoTo 8827
-            ElseIf teamRushPct < 50 Then
-                'Pass-oriented teams forced to pass
+            End If
+
+            'Consolidated check for heavier rush teams
+            If teamRushPct >= rushPctThreshold Then
+
+                If ruleOptType = 0 Then
+                    ' COLLEGE: Tighter windows (more plays fall through)
+                    If (currDown = 2 And ydsToFirst >= 3 And ydsToFirst <= 8) Or _
+                       (currDown = 3 And ydsToFirst >= 2 And ydsToFirst <= 3) Then
+                        GoTo 8827
+                    End If
+                    ' 2nd-and-9+: Falls through
+                    ' 3rd-and-4+: Falls through
+                Else
+                    ' NFL: Wider windows (current behavior)
+                    If (currDown = 2 And ydsToFirst >= 3 And ydsToFirst <= 12) Or _
+                       (currDown = 3 And ydsToFirst >= 2 And ydsToFirst <= 5) Then
+                        GoTo 8827
+                    End If
+                    ' 2nd-and-13+: Falls through
+                    ' 3rd-and-6+: Falls through
+                End If
+
+            End If
+
+            ' *** Long Yardage ***
+            '----------------------
+            '1st Down, >= 11 Yds
+            If (currDown = 1 And ydsToFirst > 10) And teamRushPct <= rushPctThreshold Then
+                'Balanced / passing team will mostly pass
                 GoTo 8833
             End If
-            '50-60% teams fall through
-        End If
 
-        '3rd Down, Medium/Long (4+)
-        If currDown = 3 And ydsToFirst >= 4 Then
-            'Run-heavy teams (55+) run 3rd-and-short-medium
-            If teamRushPct >= rushPctThreshold And ydsToFirst <= 5 Then
-                GoTo 8827
-            ElseIf teamRushPct < 50 Then
-                'Pass-oriented teams forced to pass
-                GoTo 8833
+            'Very run-heavy teams (60+) caught by earlier check
+            d2Thresh = 10
+
+            If currDown = 2 And ydsToFirst >= d2Thresh Then
+                If teamRushPct > 60 And ydsToFirst <= 12 Then
+                    'Run on 2nd 10-12 Yds
+                    GoTo 8827
+                ElseIf teamRushPct < passForceBelow Then
+                    'Pass-oriented teams forced to pass
+                    GoTo 8833
+                End If
+                '50-60% teams fall through
             End If
-            ' 50-55% teams on 3rd-and-4/5 fall through
-            ' Everyone on 3rd-and-6+ falls through
+
+            '3rd Down, Medium/Long (4+)
+            If currDown = 3 And ydsToFirst >= 4 Then
+                'Run-heavy teams (55+) run 3rd-and-short-medium
+                If teamRushPct >= rushPctThreshold And ydsToFirst <= 5 Then
+                    GoTo 8827
+                ElseIf teamRushPct < passForceBelow Then
+                    'Pass-oriented teams forced to pass
+                    GoTo 8833
+                End If
+                ' 50-55% teams on 3rd-and-4/5 fall through
+                ' Everyone on 3rd-and-6+ falls through
+            End If
+
         End If
 
         ' *** Decided Based on Rush % ***
@@ -15735,7 +15789,7 @@ Sub ComputerOffense ()
         Call Rolld100(RN0)
 
         If (RN0 > baseAdj!) Or _
-           (RN0 >= baseAdj! - lateGameBoost! And (quarter = 4 And gameClock! <= 480 And score(D,0) - score(P1,0) >= 9)) Then
+           (RN0 >= baseAdj! - lateGameBoost! And (quarter = 4 And gameClock! <= 480 And scoreDiffDef > maxPts)) Then
             GoTo 8833
         Else
             GoTo 8827
@@ -15749,7 +15803,7 @@ Sub ComputerOffense ()
     '=============================
     8827 '
     If gameStatsTeam(P1, 1) + gameStatsTeam(P1, 3) <> 0 Then
-        If gameStatsTeam(P1, 1) / (gameStatsTeam(P1, 1) + gameStatsTeam(P1, 3)) > (teamRushPct + rushAdjAI) / 100 And (teamRushPct + rushAdjAI) < (50 + rushAdjAI) Then
+        If gameStatsTeam(P1, 1) / (gameStatsTeam(P1, 1) + gameStatsTeam(P1, 3)) > (teamRushPct + rushAdjAI) / 100 And (teamRushPct + rushAdjAI) < (passForceBelow + rushAdjAI) Then
             'Team has rushed more than normal - PASS!
             GoTo 8833
         End If
@@ -15782,8 +15836,8 @@ Sub ComputerOffense ()
             'Punt
             playCall = 19
         Else
-            'In FG range, Pro | NCAA After 1960 (FG's uncommon before 1960)
-            If (ruleOptType <> 0 Or (ruleOptType = 0 And teamYears(1) > 1960 And teamYears(0) > 1960)) Then
+            'In FG range
+            If FGCommonEra% = 1 Then
                 'Field Goal
                 playCall = 20
             End If
@@ -15821,10 +15875,9 @@ Sub ComputerOffense ()
         GoTo 8800
     End If
 
-    '2nd Qtr Only
-    '4th Down, In FG range, Pro | NCAA After 1960 (FG's uncommon before 1960)
-    If ydLine >= inFGRange And quarter = 2 And currDown = 4 And _
-        (ruleOptType <> 0 Or (ruleOptType = 0 And teamYears(1) > 1960 And teamYears(0) > 1960)) Then
+    '2nd Qtr, 4th Down, In FG range
+    If quarter = 2 And currDown = 4 And _
+        ydLine >= inFGRange And FGCommonEra% = 1 Then
         'Field Goal
         playCall = 20
         GoTo 8800
@@ -15858,9 +15911,8 @@ Sub ComputerOffense ()
         GoTo 8800
     End If
 
-    'In FG range, 4th Down, Pro | NCAA After 1960 (FG's uncommon before 1960)
-    If ydLine >= inFGRange And currDown = 4 And _ 
-         (ruleOptType <> 0 Or (ruleOptType = 0 And teamYears(1) > 1960 And teamYears(0) > 1960)) Then
+    '4th Down, In FG range
+    If currDown = 4 And ydLine >= inFGRange And FGCommonEra% = 1 Then
         'Field Goal
         playCall = 20
         GoTo 8800
@@ -15917,7 +15969,7 @@ Sub ComputerOffense ()
 
         'Punt chosen, Ahead 3 or less (Off)
         'Opponent could win by a FG on their possession.
-        If playCall = 19 And score(D, 0) - score(P1, 0) <= 3 Then
+        If playCall = 19 And scoreDiffDef <= 3 Then
             'If turnover on downs won't give opponent
             'a 50 yd FG attempt, we should go for it.
             'In Mod SD, just go for it because it will be
@@ -15927,9 +15979,9 @@ Sub ComputerOffense ()
             End If
         End If
 
-        'Punt or FG chosen, Down by 4 or more (Off)
+        'Punt or FG chosen, FG won't tie (Off)
         '(ie, we have to try and get a 1st or score)
-        If (playCall = 19 Or playCall = 20) And score(D, 0) - score(P1, 0) > 3 Then
+        If (playCall = 19 Or playCall = 20) And scoreDiffDef > 3 Then
             playCall = 12
         End If
 
@@ -16001,9 +16053,6 @@ Sub Offense_PreventSafety
                 'QBSneak
                 playCall = 8
 
-                '-- REMOVE ME --
-                sneakSrc = 3: sneakDn = currDown: sneakTg = ydsToFirst
-
             Case 21 To 60
                 'Blast
                 playCall = 1
@@ -16028,6 +16077,7 @@ End Sub
 'passing to keep teams guessing.
 Sub Offense_ShortYardage
 
+    Dim sneakCalled
     Dim teamRushPct
 
     teamRushPct = leagRat_GAME(P1, 7)
@@ -16037,17 +16087,22 @@ Sub Offense_ShortYardage
         'QB sneak on 3rd / 4th down
         If d100% <= GetSneakChance% Then
             playCall = 8
-            
-            '-- REMOVE ME --
-            sneakSrc = 1: sneakDn = currDown: sneakTg = ydsToFirst
+            sneakCalled = 1
         End If
 
-    Else
+    End If
+
+    'Normal play selection
+    If sneakCalled = 0 Then
 
         Call Rolld100(RN1)
 
-        'Check for play-action opportunity
-        If lastPlayType = 0 And lastPlayYards! >= 5 And teamRushPct >= 45 Then
+        'After a run of 5+ yards, the defense is biting on the run:
+        'favor play-action passes.
+        'Run-heavy college teams skip this: their passes come from
+        'ComputerOffense, so extra play-action would cut them short
+        'Pro teams keep it; rushAdjAI was fitted with it in place
+        If lastPlayType = 0 And lastPlayYards! >= 5 And teamRushPct >= 45 And (ruleOptType <> 0 Or teamRushPct < 70) Then
 
             'Last play was successful run - favor play-action
             Select Case RN1
@@ -16213,6 +16268,8 @@ End Sub
 'This focuses on offensive play calling
 Sub AdjustForSituation ()
 
+    Dim scoreDiffDef
+
     Call Rolld100(randPlay)
 
     ' Adjust strategy based on timeouts remaining
@@ -16312,8 +16369,8 @@ Sub AdjustForSituation ()
         If playCall = 6 Then playCall = 13
     End If
     
-    ' Inside Red Zone, close score - can run to set up scoring play
-    If ydLine > 80 And Abs(score(D, 0) - score(P1, 0)) <= 3 Then
+    ' Inside Red Zone, down by FG - run to set up scoring play
+    If ydLine > 80 And Abs(scoreDiffDef) <= 3 Then
         ' 25% chance of running play (Blast/Dive/Off Tackle/Sweep)
         If d100% <= 25 Then
             playCall = Int(Rnd(1) * 4) + 1
@@ -16358,9 +16415,6 @@ Sub AdjustForRedZone ()
             'If d100% <= 30 And ydsToFirst <= 1.32 Then
             'QB Sneak
             'playCall = 8
-                    
-            '-- REMOVE ME --
-            'sneakSrc = 2: sneakDn = currDown: sneakTg = ydsToFirst
             'End If
             'End If
 
@@ -16460,9 +16514,6 @@ Sub AdjustForRedZone ()
                     '12-15% sneaks at 1 yard to go, 1% or less at 2+.
                     If ydsToFirst <= 1.32 Then
                         playCall = 8
-
-                        '-- REMOVE ME --
-                        sneakSrc = 4: sneakDn = currDown: sneakTg = ydsToFirst
                     Else
                         'Blast
                         playCall = 1
@@ -16494,9 +16545,6 @@ Sub AdjustForRedZone ()
         If d100% <= (GetSneakEraPct%(teamYears(P1)) * 25) / 100 Then
             'QB Sneak
             playCall = 8
-
-            '-- REMOVE ME --
-            sneakSrc = 6: sneakDn = currDown: sneakTg = ydsToFirst
         End If
     End If
     
@@ -17243,9 +17291,9 @@ Sub AdjustForEra (teamYear)
                 playCall = 5
             End If
         End If
-        
+
     End If
-    
+
 End Sub
 
 
@@ -17577,6 +17625,7 @@ Sub ResetPlayState
     playResultTD = 0
     postPlayFoul = 0
     prPenalty = 0
+    runOOB = 0
     scorePenaltyType = 0
     tdPenalty = 0
 
@@ -18266,8 +18315,8 @@ Sub PenaltyChoice (decision, autoFD, scoringPenalty)
 
     Dim kickSpotIfDeclined!, spotIfAccepted!
 
-    Dim fgAttLine, humanChose, inFGRange, inLongFGRange
-    Dim playScored
+    Dim fgAttLine, humanChose, inFGRange
+    Dim playScored, scoreDiffOff
 
     Shared evalYdsToFirst!
 
@@ -18277,8 +18326,7 @@ Sub PenaltyChoice (decision, autoFD, scoringPenalty)
     Shared spotFoul, spotFromGain
 
     fgAttLine = (117 - fgLimit% + goalPostAdj)
-    inFGRange = fgAttLine + 3
-    inLongFGRange = fgAttLine - 10
+    inFGRange = fgAttLine - 3
 
     'Regular Penalty decision (accept / decline)
 
@@ -18411,7 +18459,7 @@ Sub PenaltyChoice (decision, autoFD, scoringPenalty)
 
                     Else
 
-                        lateGameLead = (quarter = 4 And gameClock! <= 240 And scoreDiff <= -9 And scoreDiff >= -14)
+                        lateGameLead = (quarter = 4 And gameClock! <= 240 And scoreDiffOff <= -9 And scoreDiffOff >= -14)
                         kickSpotIfDeclined! = evalYdLine! + evalYdsGained
                         spotIfAccepted! = evalYdLine! + CappedPenYds!(penaltyYds!, evalYdLine!, 0)
 
@@ -19105,6 +19153,10 @@ End Sub
 'for the kickoff
 Sub Kickoff (kickChoice)
 
+    Dim scoreDiffOff
+
+    scoreDiffOff = score(P1, 0) - score(D, 0)
+
     'Determine 1st returner
     For I = 0 To 2
         If krNumRet(D, I) = 100 Then
@@ -19171,7 +19223,7 @@ Sub Kickoff (kickChoice)
         kickChoice = 0
 
         '4th Quarter, Team is behind
-        If quarter = 4 And score(P1, 0) - score(D, 0) < 0 Then
+        If quarter = 4 And scoreDiffOff < 0 Then
             ' Check if conditions are good for onside
             ' Also add randomness - not every team makes same decision
             If decideOnside% = 2 Or (decideOnside% = 1 And d100% < 75) Then
@@ -19180,12 +19232,6 @@ Sub Kickoff (kickChoice)
             End If
 
         End If
-
-
-        '-- REMOE ME
-        pbpString$ = "ONSIDE DECISION" + Str$(decideOnside%) + " KICK" + Str$(kickChoice)
-        Call PBP
-
 
     Else
 
@@ -19239,19 +19285,55 @@ Sub PuntNotReturned (fairCatchPossible, puntType, isPenalty)
     '-- Range is 3.7-4.7 seconds
     Call AddPossessionTime(P1, 4, 5)
 
-    'RN0 = Int(Rnd(1) * 47) + 1
     Call Rolld100(RN0)
 
-    '8% of regular punts | Intentionally punt away from return man
-    If RN0 <= 8 Or puntType = 1 Then
+    'Determine what happens to a punt that
+    'isn't returned, by where it lands
+    'ydLine is receiving team's yard line
+    Select Case ydLine
 
+        Case Is > 25:
+            oobPuntPct = 27
+            downPuntPct = 21
+
+        Case Is > 20:
+            oobPuntPct = 26
+            downPuntPct = 15
+
+        Case Is > 10:
+            oobPuntPct = 14
+            downPuntPct = 14
+
+        Case Else:
+            oobPuntPct = 13
+            downPuntPct = 44
+
+    End Select
+
+    'Fair catch only on 4th-down punts (original game);
+    'otherwise the ount is downed
+    If currDown <> 4 Then
+        downPuntPct = 100 - oobPuntPct
+    End If
+
+    'Quick kicks keep the legacy stat chances,
+    'which were mostly accurate to the era
+    If puntType = 5 Then
+        oobPuntPct = 23
+        downPuntPct = 77
+    End If
+
+    fairCatchPossible = 0
+
+    If RN0 <= oobPuntPct Or puntType = 1 Then
+
+        'Out-of-bounds (always when punted away from the return man)
         If d100% <= 50 Then
             pbpString$ = "THE BALL GOES OUT-OF-BOUNDS"
         Else
             pbpString$ = "THE KICK SOARS OUT-OF-BOUNDS"
         End If
 
-        'Out-of-bounds
         If ydLineTeam < 0.1 Then
             pbpString$ = pbpString$ + " AT THE END ZONE"
         Else
@@ -19260,15 +19342,20 @@ Sub PuntNotReturned (fairCatchPossible, puntType, isPenalty)
 
         Call PBP
 
-        fairCatchPossible = 0
-
     Else
 
-        'Downed inside the team's 10
-        If ydLineTeam <= 10 Then
+        If RN0 <= oobPuntPct + downPuntPct Then
 
-            If RN0 <= 1 Then
+            'Downed
+            If ydLineTeam <= 1 Then
+                yardLineString$ = Str$(1)
+            Else
+                yardLineString$ = Str$(RoundHalfUp%(ydLineTeam))
+            End If
 
+            If ydLine <= 10 Then
+
+                'Inside the 10: the coverage team downs it
                 pbpBall = Int(Rnd(1) * 2) + 1
                 downTeam = Int(Rnd(1) * 2)
                 teamName = Int(Rnd(1) * 2) + 1
@@ -19292,69 +19379,41 @@ Sub PuntNotReturned (fairCatchPossible, puntType, isPenalty)
                     Call PBP
                 End If
 
-                If ydLineTeam <= 1 Then
-                    yardLineString$ = Str$(1)
-                Else
-                    yardLineString$ = Str$(RoundHalfUp%(ydLineTeam))
-                End If
-
                 RN1 = Int(Rnd(1) * 4) + 1
 
                 Select Case RN1
-
                     Case 1
                         pbpString$ = "IT IS DOWNED AT THE" + yardLineString$ + " YARD LINE"
-
                     Case 2
                         pbpString$ = recoverTeam$ + " DOWNS IT AT THE" + yardLineString$ + " YARD LINE"
-
                     Case 3
                         pbpString$ = "THE BALL IS DOWNED AT THE" + yardLineString$ + " YARD LINE"
-
                     Case 4
-                        pbpString$ = "DOWNED BY" + recoverTeam$ + " ON THE" + yardLineString$ + " YARD LINE"
-
+                        pbpString$ = "DOWNED BY " + recoverTeam$ + " ON THE" + yardLineString$ + " YARD LINE"
                 End Select
-
-                Call PBP
-
-                fairCatchPossible = 0
 
             Else
 
-                'Inside the 10 - Fair Catch
-                fairCatchPossible = 1
+                'Beyond the 10: the returner lets it go
+                Select Case Int(Rnd(1) * 4) + 1
+                    Case 1
+                        pbpString$ = "IT LANDS IN FRONT OF THE RETURNER...IT'S DOWNED AT THE" + yardLineString$ + " YARD LINE"
+                    Case 2
+                        pbpString$ = "HE CAN'T GET UNDER IT...THE BALL IS DOWNED AT THE" + yardLineString$ + " YARD LINE"
+                    Case 3
+                        pbpString$ = "HE LETS IT BOUNCE...IT'S DOWNED AT THE" + yardLineString$ + " YARD LINE"
+                    Case 4
+                        pbpString$ = "THE COVERAGE IS ON HIM...HE LETS IT GO. DOWNED AT THE" + yardLineString$ + " YARD LINE"
+                End Select
 
             End If
+
+            Call PBP
 
         Else
 
-            'Outside the fair catch zone
-            fairCatchPossible = 0
-
-            If ydLineTeam <= 1 Then
-                yardLineString$ = Str$(1)
-            Else
-                yardLineString$ = Str$(RoundHalfUp%(ydLineTeam))
-            End If
-
-            Select Case Int(Rnd(1) * 4) + 1
-
-                Case 1
-                    pbpString$ = "THE PUNT COMES UP SHORT...IT'S DOWNED AT THE" + yardLineString$ + " YARD LINE"
-
-                Case 2
-                    pbpString$ = "HE CAN'T GET UNDER IT...THE BALL IS DOWNED AT THE" + yardLineString$ + " YARD LINE"
-
-                Case 3
-                    pbpString$ = "HE LETS IT BOUNCE...IT'S DOWNED AT THE" + yardLineString$ + " YARD LINE"
-
-                Case 4
-                    pbpString$ = "THE COVERAGE IS ON HIM...HE LETS IT GO. DOWNED AT THE" + yardLineString$ + " YARD LINE"
-
-            End Select
-
-            Call PBP
+            'Fair catch (the text is printed below)
+            fairCatchPossible = 1
 
         End If
 
@@ -20533,14 +20592,24 @@ Sub COMPILER ()
         Select Case scoreX0
 
             Case 1, 4
-                'Team Rush Att
-                gameStatsTeam(P1, 1) = gameStatsTeam(P1, 1) + 1
 
-                'Team Rush Yds
-                If IsTouchdown(ydsGained + ydLine) Then
-                    gameStatsTeam(P1, 2) = gameStatsTeam(P1, 2) + (100 - ydLine)
+                'Pro sacks aren't rushes (college sacks are)
+                If scoreX0 = 4 And isSack = 1 And ruleOptType <> 0 Then
+                    countAsRush = 0
                 Else
-                    gameStatsTeam(P1, 2) = gameStatsTeam(P1, 2) + ydsGained
+                    countAsRush = 1
+                End If
+
+                If countAsRush = 1 Then
+                    'Team Rush Att
+                    gameStatsTeam(P1, 1) = gameStatsTeam(P1, 1) + 1
+
+                    'Team Rush Yds
+                    If IsTouchdown(ydsGained + ydLine) Then
+                        gameStatsTeam(P1, 2) = gameStatsTeam(P1, 2) + (100 - ydLine)
+                    Else
+                        gameStatsTeam(P1, 2) = gameStatsTeam(P1, 2) + ydsGained
+                    End If
                 End If
 
             Case 2
@@ -20658,8 +20727,6 @@ Sub COMPILER ()
             Case 4
                 'Misc. yardage (sack, scramble, QB sneak)
                 If isSack = 0 Or (isSack = 1 And ruleOptType = 0) Then
-
-                    Print #11, RTrim$(qbacks$(P1, qbNumber(P1))); " - playCall="; playCall; " isSack="; isSack; " kneel="; kneelPlay; " ydsGained="; ydsGained; " mob="; qbMobility(P1)
 
                     'Increase Rush Att
                     gameStatsPlayer(P1, qbNumber(P1) + 10, 0) = gameStatsPlayer(P1, qbNumber(P1) + 10, 0) + 1
@@ -20901,7 +20968,7 @@ Sub SACK ()
         Case 12: pbpString$ = pbpString$ + " IS WRAPPED UP"
     End Select
 
-    pbpString$ = pbpString$ + " FOR A" + Str$(RoundHalfUp%(ydsGained)) + " YARD LOSS"
+    pbpString$ = pbpString$ + " FOR AN" + Str$(RoundHalfUp%(ydsGained)) + " YARD LOSS"
 
     '-- No fatigue yards for sack
 
@@ -24668,7 +24735,6 @@ Sub pbplog (lineNumber)
 
     'Print #11, "Called from line "; lineNumber
     'Print #11, gameTeams$(0); " vs "; gameTeams$(1)
-    '""ineNumber, ydLine, ydsToFirst, fgAttLine, gameClock!, score(P1, 0), score(D, 0)
     'Print #11, gameTeams$(P1), playCall
     'Print #11, penaltyYds!
     'Print #11, gameTeams$(P1)
@@ -25125,6 +25191,14 @@ End Sub
 'should be started.
 Sub EndOfGame
 
+    '-- REMOVE ME --
+    'For tsT = 0 To 1
+        'Print #11, "TS team="; gameTeams$(tsT); " ra="; gameStatsTeam(tsT, 1); " ry="; gameStatsTeam(tsT, 2); " pa="; gameStatsTeam(tsT, 3); " sk="; sackStatsTeam(tsT, 0); " sy="; sackStatsTeam(tsT, 1); " pk="; qbTally(tsT, 0); " qk="; qbTally(tsT, 1); " qc="; qbTally(tsT, 2)
+        'qbTally(tsT, 0) = 0
+        'qbTally(tsT, 1) = 0
+        'qbTally(tsT, 2) = 0
+    'Next tsT
+
     Close #11
     Call POSTGAME
 
@@ -25237,11 +25311,17 @@ End Sub
 'a team on Defense will take a TIMEOUT.
 'It is based on several factors related
 'to ball position, score, downs remaining
-Function CalcDefTOChance (defScoreDiff, menuChoice)
+Function CalcDefTOChance (scoreDiffDef, menuChoice)
 
-    If quarter = 2 And defScoreDiff > 8 Then
-        'Leading defense - only worth a TO if there's time for
-        'one more shot before halfand score is close enough
+    Dim maxPts, fgAttLine, inFGRange
+
+    maxPts = MaxPtsPerScore%
+    fgAttLine = (117 - fgLimit% + goalPostAdj)
+    inFGRange = fgAttLine - 3
+
+    If quarter = 2 And scoreDiffDef > maxPts Then
+        'Leading defense by more than 1 score - only worth a TO if there's time for
+        'one more shot before half
         If gameClock! >= 25 Then
             callChance = 100
         Else
@@ -25253,8 +25333,8 @@ Function CalcDefTOChance (defScoreDiff, menuChoice)
         expectedYards! = downsRemaining * avgTmYdsPerPlay!(P1)
         convertRatio! = expectedYards! / ydsToFirst
 
-        If defScoreDiff < -8 Then
-            'Down two scores (9-14) - higher baseline urgency
+        If scoreDiffDef < -maxPts Then
+            'Down two scores - higher baseline urgency
             Select Case convertRatio!
                 Case Is >= 1.5
                     callChance = 30
@@ -25281,7 +25361,7 @@ Function CalcDefTOChance (defScoreDiff, menuChoice)
         'Scoring-threat modifier - only if offense's likely score would threaten D's lead
         threatBonus = 0
         estPlaysNeeded = Int(ydsToScore / 7.5) + 1
-        If (ydLine > inFGRange And defScoreDiff <= 3) Or (estPlaysNeeded <= 2 And defScoreDiff <= 8) Then
+        If (ydLine >= inFGRange And scoreDiffDef <= 3) Or (estPlaysNeeded <= 2 And scoreDiffDef <= maxPts) Then
             threatBonus = Int(30 / estPlaysNeeded)
         End If
 
@@ -25322,21 +25402,20 @@ End Function
 'This routine determines the chance the
 'offense needs to stop the clock before
 'they would call a timeout
-Function CalcOffSpikeChance (offScoreDiff)
+Function CalcOffSpikeChance (scoreDiffOff)
 
-    Dim inFGRange, inLongFGRange
+    Dim fgAttLine, inFGRange
 
     fgAttLine = (117 - fgLimit% + goalPostAdj)
     inFGRange = fgAttLine - 3
-    inLongFGRange = fgAttLine + 10
 
-    If ydLine > inFGRange And offScoreDiff >= -3 Then
+    If ydLine >= inFGRange And scoreDiffOff >= -3 Then
         'Spike the ball to give time for a FG - unconditional
         CalcOffSpikeChance = 100
         Exit Function
     End If
 
-    If offScoreDiff >= -3 Then
+    If scoreDiffOff >= -3 Then
         'FG would help - target is getting into range, not the endzone
         ydsNeeded! = inFGRange - ydLine
     Else
@@ -25447,7 +25526,6 @@ Function CappedPenYds! (penYds As Single, fromYdLine As Single, goalLineCap)
 End Function
 
 
-
 '----------------------------------------
 '         decideOnside% Function
 '----------------------------------------
@@ -25455,37 +25533,38 @@ End Function
 'that an onside kick would benefit them
 Function decideOnside%
 
-    Dim shouldTryOnside
+    Dim maxPts, scoreDiffDef, shouldTryOnside
 
     shouldTryOnside = 0
 
-    scoreDiff = score(D, 0) - score(P1, 0)
+    scoreDiffDef = score(D, 0) - score(P1, 0)
+    maxPts = MaxPtsPerScore%
 
     If ruleOptType <> 0 And ruleOptPro >= 8 Then
 
         Select Case ruleOptPro
 
             Case 8 To 9 ' 2018-2023 rules
-                ' Down 3-8 with under 60 seconds
-                If scoreDiff <= 8 And gameClock! <= 60 Then
+                ' Down 1 score with under 60 seconds
+                If scoreDiffDef <= maxPts And gameClock! <= 60 Then
                     shouldTryOnside = 1
-                    ' Down 9-16 with under 2 minutes
-                ElseIf scoreDiff >= 9 And scoreDiff <= 16 And gameClock! <= 120 Then
+                    ' Down 2 scores with under 2 minutes
+                ElseIf scoreDiffDef > maxPts And scoreDiffDef <= 2 * maxPts And gameClock! <= 120 Then
                     shouldTryOnside = 1
-                    ' Down 17+ with under 4 minutes
-                ElseIf scoreDiff >= 17 And gameClock! <= 240 Then
+                    ' Down 3+ scores with under 4 minutes
+                ElseIf scoreDiffDef > 2 * maxPts And gameClock! <= 240 Then
                     shouldTryOnside = 1
                 End If
 
             Case Is >= 10 ' 2024+ rules
-                ' Down 3-8 with under 45 seconds
-                If scoreDiff <= 8 And gameClock! <= 45 Then
+                ' Down 1 score with under 45 seconds
+                If scoreDiffDef <= maxPts And gameClock! <= 45 Then
                     shouldTryOnside = 1
-                    ' Down 9-16 with under 90 seconds
-                ElseIf scoreDiff >= 9 And scoreDiff <= 16 And gameClock! <= 90 Then
+                    ' Down 2 scores with under 90 seconds
+                ElseIf scoreDiffDef > maxPts And scoreDiffDef <= 2 * maxPts And gameClock! <= 90 Then
                     shouldTryOnside = 1
-                    ' Down 17+ with under 3 minutes
-                ElseIf scoreDiff >= 17 And gameClock! <= 180 Then
+                    ' Down 3+ scores with under 3 minutes
+                ElseIf scoreDiffDef > 2 * maxPts And gameClock! <= 180 Then
                     shouldTryOnside = 1
                 End If
 
@@ -25493,14 +25572,14 @@ Function decideOnside%
 
     Else
 
-        ' Down 3-8 with under 90 seconds
-        If scoreDiff <= 8 And gameClock! <= 90 Then
+        ' Down 1 score with under 90 seconds
+        If scoreDiffDef <= maxPts And gameClock! <= 90 Then
             shouldTryOnside = 1
-            ' Down 9-16 with under 3 minutes
-        ElseIf scoreDiff >= 9 And scoreDiff <= 16 And gameClock! <= 180 Then
+            ' Down 2 scores with under 3 minutes
+        ElseIf scoreDiffDef > maxPts And scoreDiffDef <= 2 * maxPts And gameClock! <= 180 Then
             shouldTryOnside = 1
-            ' Down 17+ with under 5 minutes
-        ElseIf scoreDiff >= 17 And gameClock! <= 300 Then
+            ' Down 3+ scores with under 5 minutes
+        ElseIf scoreDiffDef > 2 * maxPts And gameClock! <= 300 Then
             shouldTryOnside = 1
         End If
 
@@ -25509,10 +25588,10 @@ Function decideOnside%
 
     '2 = always: the other team could kneel out the clock,
     'or we're down two scores with 1:30 or less
-    If scoreDiff > 0 And (gameClock! <= 35 * (3 - timeouts(P1)) Or (scoreDiff >= 9 And gameClock! <= 90)) Then
+    If scoreDiffDef > 0 And (gameClock! <= 35 * (3 - timeouts(P1)) Or (scoreDiffDef > maxPts And gameClock! <= 90)) Then
         shouldTryOnside = 2
     End If
-    
+
     decideOnside% = shouldTryOnside
 
 End Function
@@ -25521,7 +25600,9 @@ End Function
 '----------------------------------------
 '      EnforceFromFoulSpot% Function
 '----------------------------------------
-'For offensive holding / illegal block penalties
+'This functio nis used to determine the
+' foul spot for penalties such as 
+'offensive holding / illegal block
 '
 'NFL (2026 Official Playing Rules):
 '  - Running play: three-and-one method (14-3-6). Offensive foul behind the basic spot
@@ -25542,7 +25623,6 @@ End Function
 '    from 1999 (9-3-3-b PENALTY). Spot of the foul through 1998.
 '  - Illegal block (and facemask, illegal use of hands, personal fouls) behind the neutral zone:
 '    previous spot from 2001 (2-25-10-a, b and d, Exc. 4). Spot of the foul through 2000.
-
 Function EnforceFromFoulSpot% (isHolding, isIllegalBlock, behindLine)
     '1 = enforce from the spot of the foul
     '0 = enforce from the previous spot
@@ -25618,6 +25698,21 @@ End Function
 
 
 '----------------------------------------
+'          FGCommonEra% Function
+'----------------------------------------
+'College field goals were uncommon before 1961
+Function FGCommonEra% ()
+
+    If ruleOptType = 0 And ruleOptColl = 0 And teamYears(impactTeam) <= 1960 Then
+        FGCommonEra% = 0
+    Else
+        FGCommonEra% = 1
+    End If
+
+End Function
+
+
+'----------------------------------------
 '           fgLimit Function
 '----------------------------------------
 'This function returns the distance at
@@ -25654,7 +25749,7 @@ Function fgLimit%
         Select Case ruleOptPro
 
             Case 0 To 1
-                'Up to 1970's
+                'Up to 1973
                 kickLimit = 39
 
             Case 2 To 3
@@ -25934,8 +26029,8 @@ Function GetRushYardage%
     Select Case rushEra
 
         Case 0
-            If playCall > 7 Or dLine > 12 Then
-                Print #11, "WARNING!!! playCall="; playCall; ", dLine="; dLine
+            If dLine > 12 Then
+                'Print #11, "WARNING!!! playCall="; playCall; ", dLine="; dLine
             End If
             rushBase = rushBase + defYdAdj(playCall, dLine)
 
@@ -25971,22 +26066,25 @@ Function GetRushYardage%
         If gameLoc <> 2 Then rushBase = rushBase - 1
     End If
 
-    If rushBase < 1 Then rushBase = 1
-
-    'RUSH FUDGE (added 2026-12-13)
-    'In NCAA replays, rusher yarddage i consistently
-    '0.55 yds / carry below real numbers
-    '   rushBase +1 adds about 0.3 yards
-    '        here we fudge with a number that
-    '       closes that gap.
+    'rushBase +1 adds about 0.3 yards
+    '   here we fudge with a number that
+    '   closes any simulation gaps.
     If ruleOptType = 0 Then
+        'NCAA replays are consistently .55 yds / carry under
         rushFudge = 2
     Else
-        rushFudge = 0
+        If teamYears(P1) < 1999 Then
+            rushFudge = 0
+        Else
+            'Modern NFL replays are consistently over
+            rushFudge = -1
+        End If
     End If
 
     rushBase = rushBase + rushFudge
-    
+
+    If rushBase < 1 Then rushBase = 1
+
     'rushBase = 1 to 38
     If rushBase <= 38 Then
 
@@ -26062,6 +26160,7 @@ Function GetRushYardage%
                coverage = 11 Then
 
                 Call BlitzYardageRun
+                playYds = ydsGained
 
             Else
 
@@ -26099,6 +26198,7 @@ Function GetRushYardage%
                     If d100% > (100 - Int(Rnd(1) * adjBrkawayChance)) Then
 
                         ' *** BREAKAWAY ***
+
                         'Chance of breakaway based on rusher's avg / skill
                         If d100% <= 50 Then
                             'Smaller yardage intervals
@@ -26287,6 +26387,76 @@ End Function
 
 
 '----------------------------------------
+'         GetSackEraAdj% Function
+'----------------------------------------
+'Era constant added to the sack chance. League sack % (mean of team slot 5)
+'moves by era, and the sack roll already carries about 2 x league % - 8
+'from the offense and defense numbers, so the constant is about
+'K = 15 - 1.5 x league sack % (college), 15.7 - 1.5 x league % (pro).
+'League sack % by year comes from the sack table file.
+Function GetSackEraAdj% (isPro, eraYear)
+
+    Dim sackAdj
+    
+    sackAdj = 4
+
+    If isPro = 0 Then
+        'College
+        Select Case eraYear
+
+            Case Is < 1956: 
+                sackAdj = 3 'no data; design baseline 8%
+            Case 1956 To 1958: 
+                sackAdj = 2 'league 9.0 to 9.2%
+            Case 1959 To 1969: 
+                sackAdj = 3 'league 7.1 to 8.4%
+            Case 1970 To 1971: 
+                sackAdj = 2 'league 8.2 to 8.8%
+            Case 1972 To 1973: 
+                sackAdj = 1 'league 9.4 to 9.5%
+            Case 1974 To 1977: 
+                sackAdj = 0 'league 9.1 to 10.8%
+            Case 1978 To 1980: 
+                sackAdj = 1 'league 8.9 to 10.0%
+            Case 1981 To 1982: 
+                sackAdj = 2 'league 8.3 to 9.1%
+            Case 1983 To 1987: 
+                sackAdj = 3 'league 7.6 to 8.2%
+            Case 1988 To 2001: 
+                sackAdj = 4 'league 6.9 to 8.1%
+            Case 2002 To 2006: 
+                sackAdj = 5 'league 6.6 to 7.2%
+            Case 2007 To 2015: 
+                sackAdj = 6 'league 5.7 to 6.3%
+            Case Else: 
+                sackAdj = 5 '2016 on, league 6.2 to 6.8%
+
+        End Select
+
+    Else
+
+        'Pro
+        Select Case eraYear
+            Case Is < 1928: 
+                sackAdj = 1 'league 9 to 11.5%, small noisy league
+            Case 1928 To 1987: 
+                sackAdj = 4 'league 7.2 to 9.3% (8.0 where no data)
+            Case 1988 To 2006: 
+                sackAdj = 5 'league 6.2 to 8.0%
+            Case 2007 To 2021: 
+                sackAdj = 6 'league 5.8 to 6.8%
+            Case Else: 
+                sackAdj = 5 '2022 on, league 6.8 to 7.2%
+        End Select
+
+    End If
+
+    GetSackEraAdj% = sackAdj
+
+End Function
+
+
+'----------------------------------------
 '         GetSackPlayer% Function
 '----------------------------------------
 'This function determines which defensive
@@ -26319,6 +26489,52 @@ Function GetSackPlayer%
     End If
 
     GetSackPlayer% = tgtPlayer
+
+End Function
+
+
+'----------------------------------------
+'        GetSackYardsAdd% Function
+'----------------------------------------
+'This function determines extra yards lost 
+'per sack by era (pro only). 
+'Real NFL yards per sack:
+'   8.2 (1970), 8.35 (1977), 7.9 (1980), 
+'   7.6 (1985), 7.0 (1990), 6.6 (1995 on);
+'Sack yardage lines are fitted to the modern 
+'value of 6.65, so these are the gaps.
+Function GetSackYardsAdd% (isPro, eraYear)
+
+    extra! = 0
+
+    If isPro <> 0 Then
+
+        Select Case eraYear
+
+            Case Is <= 1980: 
+                extra! = 1.5
+
+            Case 1981 To 1987: 
+                extra! = 1
+
+            Case 1988 To 1992: 
+                extra! = .5
+
+            Case Else: 
+                extra! = 0
+
+        End Select
+
+    End If
+
+    wholeYds = Int(extra!)
+
+    'A fraction is applied by a random draw so the average matches
+    If Rnd(1) < extra! - wholeYds Then 
+        wholeYds = wholeYds + 1
+    End If
+
+    GetSackYardsAdd% = wholeYds
 
 End Function
 
@@ -26569,143 +26785,6 @@ Function KOTouchedOOBFraction# ()
 End Function
 
 
-'----------------------------------------
-'      OffenseAttacksRight% Function
-'----------------------------------------
-Function OffenseAttacksRight% ()
-
-    'Which way the offense (P1) is moving on the field display: 1 = right, 0 = left
-    If isOT = 1 And overtimeOpt >= 3 And overtimeOpt <= 5 Then
-        'College overtime: both possessions attack the end chosen for the period
-        OffenseAttacksRight% = otEndDir
-    Else
-        'Home team moves right in odd quarters, visiting team in even quarters
-        OffenseAttacksRight% = TeamDirection(P1, quarter)
-    End If
-
-End Function
-
-
-'----------------------------------------
-'     OutOfBoundsStopsClock% Function
-'----------------------------------------
-'NFL / Pro
-'   clock stops until the snap in the last 2:00
-' of the 1st half and last 5:00 of the 2nd half
-'College
-'   clock stops in last 2:00 of each half
-'Otherwise, the clock restarts on the ready signal
-Function OutOfBoundsStopsClock% ()
-    stopsClock = 0
-
-    If ruleOptType <> 0 Then
-        If (quarter = 2 And gameClock! <= 120) Or (quarter >= 4 And gameClock! <= 300) Then
-            stopsClock = 1
-        End If
-    Else
-        If (quarter = 2 Or quarter >= 4) And gameClock! <= 120 Then
-            stopsClock = 1
-        End If
-    End If
-
-    OutOfBoundsStopsClock% = stopsClock
-
-End Function
-
-
-'----------------------------------------
-'     patEnforcementChance% Function
-'----------------------------------------
-Function OTTwoPointRequired% ()
-    'College overtime: after a touchdown only a 2-point try is allowed
-    '(this also covers the alternating 2-point rounds, which start later)
-    '  Option 3 (1996-2018): from the 3rd OT (quarter 7); rule adopted for 1997
-    '  Option 4 (2019-2020): from the 3rd OT (quarter 7); alternating from the 5th
-    '  Option 5 (2021+):     from the 2nd OT (quarter 6); alternating from the 3rd
-    OTTwoPointRequired% = 0
-
-    If isOT = 1 Then
-        If (overtimeOpt = 3 And quarter >= 7 And teamYears(impactTeam) >= 1997) Or _
-           (overtimeOpt = 4 And quarter >= 7) Or _
-           (overtimeOpt = 5 And quarter >= 6) Then
-            OTTwoPointRequired% = 1
-        End If
-    End If
-
-End Function
-
-
-'----------------------------------------
-'     patEnforcementChance% Function
-'----------------------------------------
-'This function performs a series of checks
-'to determine if a team would be likely
-'to enforce a scoring penalty on the PAT,
-'as opposed to the kickoff (which usually
-'is seen as having the better value)
-Function patEnforcementChance%
-
-    scoreDiff = score(P1, 0) - score(D, 0)
-
-    If convChoice = 2 Then
-        If Abs(scoreDiff) > 17 Then
-            'Blowout scenario - field position
-            'could be more helpful
-            patChoicePct = 70
-        Else
-            'Already were trying for 2
-            'Let's do it closer up
-            patChoicePct = 100
-        End If
-    Else
-        'Default to primarily enforcing on kickoff
-        'Field position is usually more valuable
-        '15 yds on a kickoff = opponent starts ~10 yards further back
-        '  Kickoff = ~0.5 points expected value
-        '  PAT = ~0.03 points expected value
-        patChoicePct = 10
-    End If
-
-    If (convChoice = 1 And quarter = 4 And Abs(scoreDiff) <= 8 And gameClock! < 480) Then
-
-        '1-3 pt deficit: Really need this point
-        If (scoreDiff >= -3 And scoreDiff < 0) Then
-            '40% PAT | 60% Kickoff
-            patChoicePct = 40
-        End If
-
-        '7-8 pt deficit: Might want better field position on next possession
-        If (scoreDiff >= -8 And scoreDiff <= -7) Then
-            '20% PAT | 80% Kickoff
-            patChoicePct = 20
-        End If
-
-        'Tied or up slightly: Field position more valuable
-        If (scoreDiff >= 0 And scoreDiff <= 3) Then
-            '15% PAT | 85% Kickoff
-            patChoicePct = 15
-        End If
-    End If
-
-    'Heavy Wind | heavy rain
-    '------------------------------
-    If (convChoice = 1 And climate(2) < -3 Or climate(5) = 2) Then
-        'Kicking is harder, closer is better
-        '35% PAT | 65% Kickoff
-        patChoicePct = 35
-    End If
-
-    'Inaccurate kicker
-    kickerAvgPct = (kickerFGPct(P1, activeKicker(P1)) * 5) + 25
-    If (convChoice = 1 And kickerAvgPct < 85) Then
-        '30% PAT | 70% Kickoff
-        patChoicePct = 30
-    End If
-
-    patEnforcementChance% = patChoicePct
-
-End Function
-
 
 '----------------------------------------
 '      kickReturnFoulSpot% Function
@@ -26770,6 +26849,153 @@ End Function
 
 
 '----------------------------------------
+'      OffenseAttacksRight% Function
+'----------------------------------------
+Function OffenseAttacksRight% ()
+
+    'Which way the offense (P1) is moving on the field display: 1 = right, 0 = left
+    If isOT = 1 And overtimeOpt >= 3 And overtimeOpt <= 5 Then
+        'College overtime: both possessions attack the end chosen for the period
+        OffenseAttacksRight% = otEndDir
+    Else
+        'Home team moves right in odd quarters, visiting team in even quarters
+        OffenseAttacksRight% = TeamDirection(P1, quarter)
+    End If
+
+End Function
+
+
+'----------------------------------------
+'     OutOfBoundsStopsClock% Function
+'----------------------------------------
+'NFL / Pro
+'   clock stops until the snap in the last 2:00
+' of the 1st half and last 5:00 of the 2nd half
+'College
+'   clock stops in last 2:00 of each half
+'Otherwise, the clock restarts on the ready signal
+Function OutOfBoundsStopsClock% ()
+
+    Dim stopsClock
+
+    stopsClock = 0
+
+    If ruleOptType <> 0 Then
+        If ruleOptPro < 3 Or (ruleOptPro = 3 And teamYears(impactTeam) < 1990) Then
+            stopsClock = 1
+        Else
+            If (quarter = 2 And gameClock! <= 120) Or (quarter >= 4 And gameClock! <= 300) Then
+                stopsClock = 1
+            End If
+        End If
+    Else
+        If (quarter = 2 Or quarter >= 4) And gameClock! <= 120 Then
+            stopsClock = 1
+        End If
+    End If
+
+    OutOfBoundsStopsClock% = stopsClock
+
+End Function
+
+
+'----------------------------------------
+'      OTTwoPointRequired% Function
+'----------------------------------------
+Function OTTwoPointRequired% ()
+    'College overtime: after a touchdown only a 2-point try is allowed
+    '(this also covers the alternating 2-point rounds, which start later)
+    '  Option 3 (1996-2018): from the 3rd OT (quarter 7); rule adopted for 1997
+    '  Option 4 (2019-2020): from the 3rd OT (quarter 7); alternating from the 5th
+    '  Option 5 (2021+):     from the 2nd OT (quarter 6); alternating from the 3rd
+    OTTwoPointRequired% = 0
+
+    If isOT = 1 Then
+        If (overtimeOpt = 3 And quarter >= 7 And teamYears(impactTeam) >= 1997) Or _
+           (overtimeOpt = 4 And quarter >= 7) Or _
+           (overtimeOpt = 5 And quarter >= 6) Then
+            OTTwoPointRequired% = 1
+        End If
+    End If
+
+End Function
+
+
+'----------------------------------------
+'     patEnforcementChance% Function
+'----------------------------------------
+'This function performs a series of checks
+'to determine if a team would be likely
+'to enforce a scoring penalty on the PAT,
+'as opposed to the kickoff (which usually
+'is seen as having the better value)
+Function patEnforcementChance%
+
+    Dim scoreDiffOff
+
+    scoreDiffOff = score(P1, 0) - score(D, 0)
+
+    If convChoice = 2 Then
+        If Abs(scoreDiffOff) > 17 Then
+            'Blowout scenario - field position
+            'could be more helpful
+            patChoicePct = 70
+        Else
+            'Already were trying for 2
+            'Let's do it closer up
+            patChoicePct = 100
+        End If
+    Else
+        'Default to primarily enforcing on kickoff
+        'Field position is usually more valuable
+        '15 yds on a kickoff = opponent starts ~10 yards further back
+        '  Kickoff = ~0.5 points expected value
+        '  PAT = ~0.03 points expected value
+        patChoicePct = 10
+    End If
+
+    If (convChoice = 1 And quarter = 4 And Abs(scoreDiffOff) <= 8 And gameClock! < 480) Then
+
+        '1-3 pt deficit: Really need this point
+        If (scoreDiffOff >= -3 And scoreDiffOff < 0) Then
+            '40% PAT | 60% Kickoff
+            patChoicePct = 40
+        End If
+
+        '7-8 pt deficit: Might want better field position on next possession
+        If (scoreDiffOff >= -8 And scoreDiffOff <= -7) Then
+            '20% PAT | 80% Kickoff
+            patChoicePct = 20
+        End If
+
+        'Tied or up slightly: Field position more valuable
+        If (scoreDiffOff >= 0 And scoreDiffOff <= 3) Then
+            '15% PAT | 85% Kickoff
+            patChoicePct = 15
+        End If
+    End If
+
+    'Heavy Wind | heavy rain
+    '------------------------------
+    If (convChoice = 1 And climate(2) < -3 Or climate(5) = 2) Then
+        'Kicking is harder, closer is better
+        '35% PAT | 65% Kickoff
+        patChoicePct = 35
+    End If
+
+    'Inaccurate kicker
+    kickerAvgPct = (kickerFGPct(P1, activeKicker(P1)) * 5) + 25
+    If (convChoice = 1 And kickerAvgPct < 85) Then
+        '30% PAT | 70% Kickoff
+        patChoicePct = 30
+    End If
+
+    patEnforcementChance% = patChoicePct
+
+End Function
+
+
+'----------------------------------------
 '         PuntDistance% Function
 '----------------------------------------
 'This functions calculates the distance
@@ -26823,6 +27049,59 @@ Function PuntDistance% (puntType)
     PuntDistance% = baseDistance + adjDistance
 
 End Function
+
+
+'----------------------------------------
+'        PuntNoReturnPct% Function
+'----------------------------------------
+'This function determines the chance (%)
+'that a punt is NOT returned, by where it
+'lands (receiving team's yard line)
+'Shaped by NFL 2022-23 data; scaled to each
+'era's return rate
+'College uses the same data
+Function PuntNoReturnPct% (recvYdLine!)
+
+    Dim era, pct0, pct1, pct2, pct3
+
+    'Era: 0 = to 1961, 1 = 1962-73, 2 = 1974-93, 3 = 1994-2007, 4 = 2008-22, 5 = 2023+
+    If ruleOptType = 0 Then
+        Select Case ruleOptColl
+            Case 0: era = 1
+            Case 1 To 6: era = 2
+            Case 7 To 8: era = 3
+            Case Else: era = 4
+        End Select
+    Else
+        Select Case ruleOptPro
+            Case 0: era = 0
+            Case 1: era = 1
+            Case 2 To 3: era = 2
+            Case 4: era = 3
+            Case 5 To 8: era = 4
+            Case Else: era = 5
+        End Select
+    End If
+
+    'Not returned (%): beyond the 25 / 21-25 / 11-20 / inside the 10
+    Select Case era
+        Case 0: pct0 = 28: pct1 = 25: pct2 = 34: pct3 = 53 'returned 60%
+        Case 1: pct0 = 43: pct1 = 40: pct2 = 47: pct3 = 62 'returned 48%
+        Case 2: pct0 = 37: pct1 = 34: pct2 = 42: pct3 = 59 'returned 53%
+        Case 3: pct0 = 43: pct1 = 40: pct2 = 47: pct3 = 62 'returned 48%
+        Case 4: pct0 = 47: pct1 = 45: pct2 = 51: pct3 = 65 'returned 44%
+        Case 5: pct0 = 49: pct1 = 47: pct2 = 53: pct3 = 67 'returned 43%
+    End Select
+
+    Select Case recvYdLine!
+        Case Is > 25: PuntNoReturnPct% = pct0
+        Case Is > 20: PuntNoReturnPct% = pct1
+        Case Is > 10: PuntNoReturnPct% = pct2
+        Case Else: PuntNoReturnPct% = pct3
+    End Select
+
+End Function
+
 
 
 '----------------------------------------
@@ -27147,6 +27426,43 @@ End Function
 
 
 '----------------------------------------
+'        SpikeSupported% Function
+'----------------------------------------
+'Determine if the rules set allows for
+'spiking the ball to stop the clock
+'Legal from 1990 (college and pro)
+Function SpikeSupported% ()
+
+    Dim canSpike
+
+    canSpike = 1
+
+    If ruleOptType = 0 Then
+
+        If ruleOptColl < 5 Then
+            canSpike = 0
+        End If
+        If ruleOptColl = 5 And teamYears(impactTeam) < 1990 Then
+            canSpike = 0
+        End If
+
+    Else
+
+        If ruleOptPro < 3 Then
+            canSpike = 0
+        End If
+        If ruleOptPro = 3 And teamYears(impactTeam) < 1990 Then
+            canSpike = 0
+        End If
+
+    End If
+
+    SpikeSupported% = canSpike
+
+End Function
+
+
+'----------------------------------------
 '         TeamDirection Function
 '----------------------------------------
 'This function determiens which physical
@@ -27161,6 +27477,32 @@ Function TeamDirection (team, quarter)
     Else
         TeamDirection = 1 - homeDir
     End If
+
+End Function
+
+
+'----------------------------------------
+'      ThrowAwaySupported% Function
+'----------------------------------------
+'This function determines if the rules
+'allow throwing the ball out of bounds
+'to stop the clock
+'(previously it was considered int'l grounding
+Function ThrowAwaySupported% ()
+
+    Dim canThrowaway
+    canThrowaway = 1
+
+    If ruleOptType = 0 Then
+        If ruleOptColl < 2 Then
+            ThrowAwaySupported% = 0
+        End If
+        If ruleOptColl = 2 And teamYears(impactTeam) < 1982 Then
+            ThrowAwaySupported% = 0
+        End If
+    End If
+
+    ThrowAwaySupported% = canThrowaway
 
 End Function
 
@@ -27196,8 +27538,8 @@ Function TwoMinSupported%
 
     'Pro rules from 1942 (commonly cited start; unverified),
     'College from 2024 (the two-minute timeout)
-    If (ruleOptType <> 0 And teamYears(impactTeam) >= 1942) Or _
-        (ruleOptType = 0 And teamYears(impactTeam) >= 2024) Then
+    If (ruleOptType <> 0 And ((ruleOptPro = 0 And teamYears(impactTeam) >= 1942) Or (ruleOptPro > 0))) Or _
+        (ruleOptType = 0 And ruleOptColl >= 11 And teamYears(impactTeam) >= 2024) Then
         TwoMinSupported% = 1
     Else
         TwoMinSupported% = 0
@@ -27224,6 +27566,49 @@ Function TwoMinuteStart! ()
 
 End Function
 
+
+'----------------------------------------
+'       TwoPtTrySupported% Function
+'----------------------------------------
+'NFL: from 1994
+'College: from 1958
+'WFL action point
+'AFL, USFL: always
+Function TwoPtTrySupported% ()
+
+    TwoPtTrySupported% = 1
+
+    If ruleOptType = 1 And ruleOptPro < 4 Then
+        TwoPtTrySupported% = 0
+    End If
+
+    If ruleOptType = 0 And ruleOptColl = 0 And teamYears(impactTeam) < 1958 Then
+        TwoPtTrySupported% = 0
+    End If
+
+    If OTTwoPointRequired% = 1 Then
+        TwoPtTrySupported% = 1
+    End If
+
+End Function
+
+
+'----------------------------------------
+'        MaxPtsPerScore% Function
+'----------------------------------------
+'This functions returns the most points
+'one possession is worth:
+'TD + 2-point try (or the WFL action point) = 8,
+'TD + PAT = 7
+Function MaxPtsPerScore% ()
+
+    If TwoPtTrySupported% = 1 Then
+        MaxPtsPerScore% = 7
+    Else
+        MaxPtsPerScore% = 8
+    End If
+
+End Function
 
 '----------------------------------------
 '        WindFavoredTeam Function

@@ -110,11 +110,11 @@ Declare Sub TAKESAFETY ()
 Declare Sub FINDINT (defPlayIdx)
 Declare Sub YARDAGE ()
 Declare Sub PuntReturnYards (catchYardline!)
-Declare Sub PuntFakeRunYards (choice)
+Declare Sub PuntFakeRunPlay (choice)
 Declare Sub CheckFumble (playSitutation, fumbleOnPlay)
 Declare Sub FLEA (ffChance)
 Declare Sub REVGAIN ()
-Declare Sub FGFakeRunYards (choice)
+Declare Sub FGFakeRunPlay (choice)
 Declare Sub HANDOFF (runnerStatus)
 Declare Sub DisplayDefense
 Declare Sub PASSBALL (direction)
@@ -166,17 +166,19 @@ Declare Sub SelectGameTeam (numberTeams, yearNumber$, selectedIdx, teamName$, Ex
 Declare Sub ReadGameTeam (teamYear$, targetTeam$, teamIdx, gameIdx, dataOK)
 Declare Sub GetKeyWhenNoDelay ()
 Declare Sub EndOfGame
+Declare Sub BuildQBRushIdx (teamIdx)
 Declare Sub CountGames ()
 
 Declare Function d100% ()
 Declare Function BallPosCmpFactor! ()
-Declare Function CalcDefTOChance (defScoreDiff, menuChoice)
-Declare Function CalcOffSpikeChance (offScoreDiff)
+Declare Function CalcDefTOChance (scoreDiffDef, menuChoice)
+Declare Function CalcOffSpikeChance (scoreDiffOff)
 Declare Function CanEnforceFromReturn (offsidesPenalty, decidingTeam)
 Declare Function CappedPenYds! (penYds As Single, fromYdLine As Single, goalLineCap)
 Declare Function decideOnside%
 Declare Function EnforceFromFoulSpot% (isHolding, isIllegalBlock, behindLine)
 Declare Function fatigueLevel%
+Declare Function FGCommonEra% ()
 Declare Function fgLimit%
 Declare Function FieldGoalChance%
 Declare Function FieldGoalDistance%
@@ -186,7 +188,9 @@ Declare Function GetOffHoldingPenYds%
 Declare Function GetRushYardage%
 Declare Function GetPlaySequencingModifier% ()
 Declare Function GetSackPlayer%
+Declare Function GetSackYardsAdd% (isPro, eraYear)
 Declare Function GetSneakChance%
+Declare Function GetSneakEraPct% (yr)
 Declare Function GetTeamYear% (yearFromName$)
 Declare Function IsOffensePC
 Declare Function IsDefensePC
@@ -195,24 +199,34 @@ Declare Function IsDefenseHuman
 Declare Function IsTouchdown (checkYdLine As Single)
 Declare Function IsSafety (checkYdLine As Single)
 Declare Function KOTouchedOOBFraction# ()
-Declare Function OffenseAttacksRight% ()
-Declare Function OTTwoPointRequired% ()
-Declare Function patEnforcementChance%
 Declare Function kickReturnFoulSpot% (catchYard!, returnDistance)
 Declare Function MinValue! (valueA As Single, valueB As Single)
+Declare Function OffenseAttacksRight% ()
+Declare Function OutOfBoundsStopsClock% ()
+Declare Function OTTwoPointRequired% ()
+Declare Function patEnforcementChance%
 Declare Function PuntDistance% (puntType)
+Declare Function PuntNoReturnPct% (recvYdLine!)
 Declare Function RoundHalfUp% (decimal!)
 Declare Function RoundTo1! (decimal!)
 Declare Function RoundTo2! (decimal!)
+Declare Function RunnerIsQB% (teamIdx, rowIdx)
 Declare Function runnerOverused% (rbIdx)
 Declare Function scrambleChance% (qbContrib)
 Declare Function ShouldUseQuickPassing% ()
+Declare Function ShownYards% (startYL!, gain!)
+Declare Function SneakGainYds!
 Declare Function SpotPhraseStr$ (rawYd As Single, includeYardLine As Integer)
+Declare Function SpikeSupported% ()
 Declare Function TeamDirection (team, quarter)
+Declare Function ThrowAwaySupported% ()
 Declare Function TickerTime% (timeInterval, X)
 Declare Function TwoMinSupported%
 Declare Function TwoMinuteStart! ()
+Declare Function TwoPtTrySupported% ()
+Declare Function MaxPtsPerScore% ()
 Declare Function WindFavoredTeam (windScreenDir, quarter)
 Declare Function YardageResultStr$ (prefix$, zeroLittlePhrase$, zeroLinePhrase$)
 Declare Function YardLineStr$ (rawYd As Single)
 Declare Function YardsGainedStr$ (sourceYds!)
+Declare Function YardUnit$ (yardString$)

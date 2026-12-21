@@ -250,6 +250,39 @@ End Sub
 
 
 '----------------------------------------
+'       QBRatingColl Subroutine
+'----------------------------------------
+'This routine calculates a QB's rating
+'from the previously loaded stats.
+'This uses the college rating only.
+'
+'Actual RB rating is stored in the following:
+'   compQB!(qbIdx, 7)
+Sub QBRatingColl (qbIdx)
+
+    Shared compQB!()
+
+    ' ********** CALCULATE QUARTERBACK PASSING EFFICIENCY ****************
+    ' * compQB!(1)=PASS ATT, compQB!(2)=COMP, compQB!(3)=INT, compQB!(4)=YDS, compQB!(5)=TD'S     *
+    ' * compQB!(6)=COMP%, compQB!(7)=RATING, compQB!(8)=TD%, compQB!(9)=INT%, compQB!(10)=YDS/ATT *
+    ' ********************************************************************
+    If compQB!(qbIdx, 1) > 0 Then compQB!(qbIdx, 6) = Int(compQB!(qbIdx, 2) / compQB!(qbIdx, 1) * 1000) / 10
+
+    If compQB!(qbIdx, 1) = 0 Then
+        compQB!(qbIdx, 6) = 0
+        compQB!(qbIdx, 7) = 0
+        compQB!(qbIdx, 8) = 0
+        compQB!(qbIdx, 9) = 0
+        compQB!(qbIdx, 10) = 0
+    Else
+        compQB!(qbIdx, 7) = Int(compQB!(qbIdx, 4) / compQB!(qbIdx, 1)) * 8.399999 + compQB!(qbIdx, 6) + Int(compQB!(qbIdx, 5) / compQB!(qbIdx, 1) * 1000) / 10 * 3.3 - Int(compQB!(qbIdx, 3) / compQB!(qbIdx, 1) * 1000) / 10 * 2
+        compQB!(qbIdx, 7) = Int(compQB!(qbIdx, 7) * 10) / 10
+    End If
+
+End Sub
+
+
+'----------------------------------------
 '       QBRatingPro Subroutine
 '----------------------------------------
 'This routine calculates a QB's rating
@@ -340,39 +373,6 @@ End Sub
 
 
 '----------------------------------------
-'       QBRatingColl Subroutine
-'----------------------------------------
-'This routine calculates a QB's rating
-'from the previously loaded stats.
-'This uses the college rating only.
-'
-'Actual RB rating is stored in the following:
-'   compQB!(qbIdx, 7)
-Sub QBRatingColl (qbIdx)
-
-    Shared compQB!()
-
-    ' ********** CALCULATE QUARTERBACK PASSING EFFICIENCY ****************
-    ' * compQB!(1)=PASS ATT, compQB!(2)=COMP, compQB!(3)=INT, compQB!(4)=YDS, compQB!(5)=TD'S     *
-    ' * compQB!(6)=COMP%, compQB!(7)=RATING, compQB!(8)=TD%, compQB!(9)=INT%, compQB!(10)=YDS/ATT *
-    ' ********************************************************************
-    If compQB!(qbIdx, 1) > 0 Then compQB!(qbIdx, 6) = Int(compQB!(qbIdx, 2) / compQB!(qbIdx, 1) * 1000) / 10
-
-    If compQB!(qbIdx, 1) = 0 Then
-        compQB!(qbIdx, 6) = 0
-        compQB!(qbIdx, 7) = 0
-        compQB!(qbIdx, 8) = 0
-        compQB!(qbIdx, 9) = 0
-        compQB!(qbIdx, 10) = 0
-    Else
-        compQB!(qbIdx, 7) = Int(compQB!(qbIdx, 4) / compQB!(qbIdx, 1)) * 8.399999 + compQB!(qbIdx, 6) + Int(compQB!(qbIdx, 5) / compQB!(qbIdx, 1) * 1000) / 10 * 3.3 - Int(compQB!(qbIdx, 3) / compQB!(qbIdx, 1) * 1000) / 10 * 2
-        compQB!(qbIdx, 7) = Int(compQB!(qbIdx, 7) * 10) / 10
-    End If
-
-End Sub
-
-
-'----------------------------------------
 '      CollegeQBPassShare! Function
 '----------------------------------------	
 'This function returns the QB's share of 
@@ -402,29 +402,6 @@ Function CollegeQBPassShare! (targetQB$, currTeam)
     Loop Until found = 1 Or slot > 3
 
     CollegeQBPassShare! = passShare!
-
-End Function
-
-
-'----------------------------------------
-'      CollegeQBRushAvgFix! Function
-'----------------------------------------	
-'This function returns the sack share of 
-'	this QB's carries, worked out from 
-'	the team file values.
-'It returns -1 (leave him alone) for the 
-'	"OTHERS" pool or unusable inputs.
-Function CollegeQBSackShareFor! (targetQB$, currTeam)
-
-    Dim result!
-
-    result! = -1
-
-    If RTrim$(targetQB$) <> "OTHERS" Then
-        result! = CollegeQBSackShare!(CollegeQBPassShare!(targetQB$, currTeam), GetQBRushPctFile%(targetQB$, currTeam) / 100, leagRat_GAME(currTeam, 7) / 100, leagRat_GAME(currTeam, 5))
-    End If
-
-    CollegeQBSackShareFor! = result!
 
 End Function
 
@@ -495,6 +472,29 @@ End Function
 
 
 '----------------------------------------
+'     CollegeQBSackShareFor! Function
+'----------------------------------------	
+'This function returns the sack share of 
+'	this QB's carries, worked out from 
+'	the team file values.
+'It returns -1 (leave him alone) for the 
+'	"OTHERS" pool or unusable inputs.
+Function CollegeQBSackShareFor! (targetQB$, currTeam)
+
+    Dim result!
+
+    result! = -1
+
+    If RTrim$(targetQB$) <> "OTHERS" Then
+        result! = CollegeQBSackShare!(CollegeQBPassShare!(targetQB$, currTeam), GetQBRushPctFile%(targetQB$, currTeam) / 100, leagRat_GAME(currTeam, 7) / 100, leagRat_GAME(currTeam, 5))
+    End If
+
+    CollegeQBSackShareFor! = result!
+
+End Function
+
+
+'----------------------------------------
 '      CollegeQBSackShare! Function
 '----------------------------------------
 'This function is for adjusting a QB's rush
@@ -544,6 +544,198 @@ Function CollegeQBSackShare! (qbPass!, qbRush!, teamRush!, sackNum)
     End If
 
     CollegeQBSackShare! = sackShare!
+
+End Function
+
+
+'----------------------------------------
+'        GetQBKeepPctPro% Function
+'----------------------------------------
+'This function determines the chance that
+'a QB picked as the runner keeps the ball.
+'(otherwise it becomes a pass)
+' Ratings 1 - 4: never keep the ball 
+'	(scrambles, sacks and sneaks are enough)
+Function GetQBKeepPctPro% (mobility)
+
+    Select Case mobility
+
+        Case 5
+            keepPct = 15
+
+        Case 6
+            keepPct = 22
+
+        Case 7
+            keepPct = 38
+
+        Case 8
+            keepPct = 43
+
+        Case 9
+            keepPct = 48
+
+        Case Else
+            keepPct = 0
+
+    End Select
+
+    GetQBKeepPct% = keepPct
+
+End Function
+
+
+'----------------------------------------
+'       GetQBKeepPctColl% Function
+'----------------------------------------
+'College keep chance when a run call picks 
+'the QB.
+'The tuned table (GetQBKeepPct%) is the floor
+'A QB whose carries are mostly designed runs 
+'(wishbone, veer, option) keeps more.
+Function GetQBKeepPctColl% (mobility, qbShare, filePct, sackPct)
+
+    keepPct = GetQBKeepPct%(mobility)
+
+    If qbShare >= 5 And filePct >= 20 And filePct < 100 Then
+
+        'Scrambles per 1000 dropbacks by rating (same table as scrambleChance%)
+        Select Case mobility
+
+            Case 2
+                scrPer1000 = 35
+
+            Case 3
+                scrPer1000 = 45
+
+            Case 4
+                scrPer1000 = 60
+
+            Case 5
+                scrPer1000 = 70
+
+            Case 6
+                scrPer1000 = 75
+
+            Case 7
+                scrPer1000 = 80
+
+            Case 8
+                scrPer1000 = 90
+
+            Case 9
+                scrPer1000 = 100
+
+            Case Else
+                scrPer1000 = 18
+
+        End Select
+
+        'Sack % of dropbacks; 6 if the team file has none
+        sackUse = sackPct
+        If sackUse <= 0 Then sackUse = 6
+        If sackUse > 50 Then sackUse = 50
+
+        attPerCarry! = (100 - filePct) / filePct
+        scrPerCarry! = attPerCarry! * scrPer1000 / 1000 * 1.15
+        sackPerCarry! = attPerCarry! * (sackUse / (100 - sackUse))
+
+        'Sneaks per carry: .04 is a placeholder (about Burrow's 21 in 500 carries)
+        nonDesigned! = scrPerCarry! + sackPerCarry! + .04
+
+		'keep % = 1 - (game's carries) / (QB's team share)
+        calcPct = CInt(100 * (1 - nonDesigned! / (qbShare / 100)))
+
+        If calcPct > 90 Then calcPct = 90
+        If calcPct > keepPct Then keepPct = calcPct
+
+    End If
+
+    GetQBKeepPctColl% = keepPct
+
+End Function
+
+
+'----------------------------------------
+'        GetQBGroupShare% Function
+'----------------------------------------
+'Combined share of team carries for ALL of a team's QB rows
+'(active QB plus backups). A keep roll for the active QB stands in
+'for every QB pick, so the share must match the QB group.
+Function GetQBGroupShare% (teamIdx)
+
+    groupShare = 0
+
+    For currBack = 0 To 9
+
+        isQB = 0
+        currQB = 0
+
+        Do
+            If qbacks$(teamIdx, currQB) <> "" And rbacks$(teamIdx, currBack) = qbacks$(teamIdx, currQB) Then
+                isQB = 1
+            End If
+            currQB = currQB + 1
+        Loop Until isQB = 1 Or currQB > 3
+
+        If isQB = 1 Then
+            rowShare = rbRushContrib(teamIdx, currBack)
+            If currBack > 0 Then
+                rowShare = rowShare - rbRushContrib(teamIdx, currBack - 1)
+            End If
+            groupShare = groupShare + rowShare
+        End If
+
+    Next currBack
+
+    GetQBGroupShare% = groupShare
+
+End Function
+
+'----------------------------------------
+'        GetQBMobility% Function
+'----------------------------------------
+'This function determines the recommended
+'mobility rating for the quarterback that
+'the user has selected.
+'This rating is based on their contributions
+'to team rushes, but is not necessarily
+'a linear calculation.
+Function GetQBMobility% (qbRushContrib)
+
+    'Suggest a value based on their rushing frequency
+    Select Case qbRushContrib
+
+        Case 0 To 4
+            mobilityRating = 1
+
+        Case 5 To 7
+            mobilityRating = 2
+
+        Case 8 To 10
+            mobilityRating = 3
+
+        Case 11 To 13
+            mobilityRating = 4
+
+        Case 14 To 16
+            mobilityRating = 5
+
+        Case 17 To 19
+            mobilityRating = 6
+
+        Case 20 To 22
+            mobilityRating = 7
+
+        Case 23 To 26
+            mobilityRating = 8
+
+        Case Is >= 27
+            mobilityRating = 9
+
+    End Select
+
+    GetQBMobility% = mobilityRating
 
 End Function
 
@@ -658,195 +850,6 @@ Function GetQBName$ (targetGame%, teamIndicator)
     qbName$(4) = "RANDOM"
 
     GetQBName$ = qbName$(choice)
-
-End Function
-
-
-'----------------------------------------
-'         GetQBKeepPct% Function
-'----------------------------------------
-'This function determines the chance that
-'a QB picked as the runner keeps the ball.
-'(otherwise it becomes a pass)
-' Ratings 1 - 4: never keep the ball 
-'	(scrambles, sacks and sneaks are enough)
-Function GetQBKeepPct% (mobility)
-
-    Select Case mobility
-
-        Case 5
-            keepPct = 8
-
-        Case 6
-            keepPct = 15
-
-        Case 7
-            keepPct = 30
-
-        Case 8
-            keepPct = 35
-
-        Case 9
-            keepPct = 40
-
-        Case Else
-            keepPct = 0
-
-    End Select
-
-    GetQBKeepPct% = keepPct
-
-End Function
-
-
-'----------------------------------------
-'        GetQBMobility% Function
-'----------------------------------------
-'This function determines the recommended
-'mobility rating for the quarterback that
-'the user has selected.
-'This rating is based on their contributions
-'to team rushes, but is not necessarily
-'a linear calculation.
-Function GetQBMobility% (qbRushContrib)
-
-    'Suggest a value based on their rushing frequency
-    Select Case qbRushContrib
-
-        Case 0 To 4
-            mobilityRating = 1
-
-        Case 5 To 7
-            mobilityRating = 2
-
-        Case 8 To 10
-            mobilityRating = 3
-
-        Case 11 To 13
-            mobilityRating = 4
-
-        Case 14 To 16
-            mobilityRating = 5
-
-        Case 17 To 19
-            mobilityRating = 6
-
-        Case 20 To 22
-            mobilityRating = 7
-
-        Case 23 To 26
-            mobilityRating = 8
-
-        Case Is >= 27
-            mobilityRating = 9
-
-    End Select
-
-    GetQBMobility% = mobilityRating
-
-End Function
-
-
-'----------------------------------------
-'           QBRating Function
-'----------------------------------------
-'This function calculates the QB rating
-'for the target team / QB combination.
-
-'Source: Player stats
-'Destination: ratingsQB!
-
-'qbIdx
-'   index of team's QB (0-3)
-
-'teamType
-'   0 = College
-'   1 = Pro
-
-Function QBRating! (qbIdx, teamType)
-
-    Dim II!(3), PP!(3)
-    Dim FF!(3), YY!(3)
-
-    Shared allPlayerStats!(), ratingsQB!()
-
-    ' ********** CALCULATE QUARTERBACK PASSING EFFICIENCY ****************
-    ' * ratingsQB!(1)=PASS ATT, ratingsQB!(2)=COMP, ratingsQB!(3)=INT, ratingsQB!(4)=YDS, ratingsQB!(5)=TD'S     *
-    ' * ratingsQB!(6)=COMP%, ratingsQB!(7)=RATING, ratingsQB!(8)=TD%, ratingsQB!(9)=INT%, ratingsQB!(10)=YDS/ATT *
-    ' ********************************************************************
-
-    Select Case teamType
-
-        Case 0:
-            ' *** COLLEGE QB RATING ***
-            ratingsQB!(qbIdx, 7) = Int(allPlayerStats!(qbIdx, 12) / allPlayerStats!(qbIdx, 9)) * 8.399999 + allPlayerStats!(qbIdx, 10) / allPlayerStats!(qbIdx, 9) * 100 + Int(allPlayerStats!(qbIdx, 13) / allPlayerStats!(qbIdx, 9) * 1000) / 10 * 3.3 - Int(allPlayerStats!(qbIdx, 11) / allPlayerStats!(qbIdx, 9) * 1000) / 10 * 2
-            ratingsQB!(qbIdx, 7) = Int(ratingsQB!(qbIdx, 7) * 10) / 10
-
-        Case 1: '
-            ' *** NFL QB RATING ***
-            ratingsQB!(qbIdx, 8) = Int(allPlayerStats!(qbIdx, 13) / allPlayerStats!(qbIdx, 9) * 1000) / 10
-            ratingsQB!(qbIdx, 6) = allPlayerStats!(qbIdx, 10) / allPlayerStats!(qbIdx, 9) * 100
-            ratingsQB!(qbIdx, 10) = Int(allPlayerStats!(qbIdx, 12) / allPlayerStats!(qbIdx, 9) * 100) / 100
-            ratingsQB!(qbIdx, 9) = Int(allPlayerStats!(qbIdx, 11) / allPlayerStats!(qbIdx, 9) * 1000) / 10
-
-            PP!(tmIdx) = ratingsQB!(qbIdx, 6) - 30
-
-            If PP!(tmIdx) < 0 Then
-                PP!(tmIdx) = 0
-            Else
-                If PP!(tmIdx) > 77.5 Then
-                    PP!(tmIdx) = 2.375
-                Else
-                    PP!(tmIdx) = PP!(tmIdx) * .05
-                End If
-            End If
-
-            If ratingsQB!(qbIdx, 8) > 11.9 Then
-                FF!(tmIdx) = 2.375
-            Else
-                FF!(tmIdx) = ratingsQB!(qbIdx, 8) * .2
-            End If
-
-            If ratingsQB!(qbIdx, 9) = 0 Then
-                II!(tmIdx) = 2.375
-            Else
-                If ratingsQB!(qbIdx, 9) > 9.5 Then
-                    II!(tmIdx) = 0
-                Else
-                    II!(tmIdx) = 2.375 - (.25 * ratingsQB!(qbIdx, 9))
-                End If
-            End If
-
-            ratingsQB!(qbIdx, 10) = ratingsQB!(qbIdx, 10) - 3
-
-            If ratingsQB!(qbIdx, 10) < 0 Then
-                YY!(tmIdx) = 0
-            Else
-                If ratingsQB!(qbIdx, 10) > 12.5 Then
-                    YY!(tmIdx) = 2.375
-                Else
-                    D = Int(ratingsQB!(qbIdx, 10) * 100) / 2
-                    If D = ratingsQB!(qbIdx, 10) / 2 Then
-                        YY!(tmIdx) = ratingsQB!(qbIdx, 10) / 2 * .3 + ratingsQB!(qbIdx, 10) / 2 * .2
-                    Else
-                        YY!(tmIdx) = ratingsQB!(qbIdx, 10) / 2 * .3 + ratingsQB!(qbIdx, 10) / 2 * .2 + .003
-                    End If
-                End If
-            End If
-
-            ratingsQB!(qbIdx, 7) = PP!(tmIdx) + FF!(tmIdx) + II!(tmIdx) + YY!(tmIdx)
-
-            If ratingsQB!(qbIdx, 7) >= 9.5 Then
-                ratingsQB!(qbIdx, 7) = 158.3
-            Else
-                ratingsQB!(qbIdx, 7) = ratingsQB!(qbIdx, 7) * 50 / 3
-            End If
-
-            ratingsQB!(qbIdx, 7) = Int(ratingsQB!(qbIdx, 7) * 10) / 10
-
-    End Select
-
-    QBRating! = ratingsQB!(qbIdx, 7)
 
 End Function
 
@@ -1045,5 +1048,109 @@ Function GetQBScrambleYdsBucket% (qbAvg!)
     End If
 
     GetQBScrambleYdsBucket% = bucket
+
+End Function
+
+
+'----------------------------------------
+'           QBRating Function
+'----------------------------------------
+'This function calculates the QB rating
+'for the target team / QB combination.
+
+'Source: Player stats
+'Destination: ratingsQB!
+
+'qbIdx
+'   index of team's QB (0-3)
+
+'teamType
+'   0 = College
+'   1 = Pro
+
+Function QBRating! (qbIdx, teamType)
+
+    Dim II!(3), PP!(3)
+    Dim FF!(3), YY!(3)
+
+    Shared allPlayerStats!(), ratingsQB!()
+
+    ' ********** CALCULATE QUARTERBACK PASSING EFFICIENCY ****************
+    ' * ratingsQB!(1)=PASS ATT, ratingsQB!(2)=COMP, ratingsQB!(3)=INT, ratingsQB!(4)=YDS, ratingsQB!(5)=TD'S     *
+    ' * ratingsQB!(6)=COMP%, ratingsQB!(7)=RATING, ratingsQB!(8)=TD%, ratingsQB!(9)=INT%, ratingsQB!(10)=YDS/ATT *
+    ' ********************************************************************
+
+    Select Case teamType
+
+        Case 0:
+            ' *** COLLEGE QB RATING ***
+            ratingsQB!(qbIdx, 7) = Int(allPlayerStats!(qbIdx, 12) / allPlayerStats!(qbIdx, 9)) * 8.399999 + allPlayerStats!(qbIdx, 10) / allPlayerStats!(qbIdx, 9) * 100 + Int(allPlayerStats!(qbIdx, 13) / allPlayerStats!(qbIdx, 9) * 1000) / 10 * 3.3 - Int(allPlayerStats!(qbIdx, 11) / allPlayerStats!(qbIdx, 9) * 1000) / 10 * 2
+            ratingsQB!(qbIdx, 7) = Int(ratingsQB!(qbIdx, 7) * 10) / 10
+
+        Case 1: '
+            ' *** NFL QB RATING ***
+            ratingsQB!(qbIdx, 8) = Int(allPlayerStats!(qbIdx, 13) / allPlayerStats!(qbIdx, 9) * 1000) / 10
+            ratingsQB!(qbIdx, 6) = allPlayerStats!(qbIdx, 10) / allPlayerStats!(qbIdx, 9) * 100
+            ratingsQB!(qbIdx, 10) = Int(allPlayerStats!(qbIdx, 12) / allPlayerStats!(qbIdx, 9) * 100) / 100
+            ratingsQB!(qbIdx, 9) = Int(allPlayerStats!(qbIdx, 11) / allPlayerStats!(qbIdx, 9) * 1000) / 10
+
+            PP!(tmIdx) = ratingsQB!(qbIdx, 6) - 30
+
+            If PP!(tmIdx) < 0 Then
+                PP!(tmIdx) = 0
+            Else
+                If PP!(tmIdx) > 77.5 Then
+                    PP!(tmIdx) = 2.375
+                Else
+                    PP!(tmIdx) = PP!(tmIdx) * .05
+                End If
+            End If
+
+            If ratingsQB!(qbIdx, 8) > 11.9 Then
+                FF!(tmIdx) = 2.375
+            Else
+                FF!(tmIdx) = ratingsQB!(qbIdx, 8) * .2
+            End If
+
+            If ratingsQB!(qbIdx, 9) = 0 Then
+                II!(tmIdx) = 2.375
+            Else
+                If ratingsQB!(qbIdx, 9) > 9.5 Then
+                    II!(tmIdx) = 0
+                Else
+                    II!(tmIdx) = 2.375 - (.25 * ratingsQB!(qbIdx, 9))
+                End If
+            End If
+
+            ratingsQB!(qbIdx, 10) = ratingsQB!(qbIdx, 10) - 3
+
+            If ratingsQB!(qbIdx, 10) < 0 Then
+                YY!(tmIdx) = 0
+            Else
+                If ratingsQB!(qbIdx, 10) > 12.5 Then
+                    YY!(tmIdx) = 2.375
+                Else
+                    D = Int(ratingsQB!(qbIdx, 10) * 100) / 2
+                    If D = ratingsQB!(qbIdx, 10) / 2 Then
+                        YY!(tmIdx) = ratingsQB!(qbIdx, 10) / 2 * .3 + ratingsQB!(qbIdx, 10) / 2 * .2
+                    Else
+                        YY!(tmIdx) = ratingsQB!(qbIdx, 10) / 2 * .3 + ratingsQB!(qbIdx, 10) / 2 * .2 + .003
+                    End If
+                End If
+            End If
+
+            ratingsQB!(qbIdx, 7) = PP!(tmIdx) + FF!(tmIdx) + II!(tmIdx) + YY!(tmIdx)
+
+            If ratingsQB!(qbIdx, 7) >= 9.5 Then
+                ratingsQB!(qbIdx, 7) = 158.3
+            Else
+                ratingsQB!(qbIdx, 7) = ratingsQB!(qbIdx, 7) * 50 / 3
+            End If
+
+            ratingsQB!(qbIdx, 7) = Int(ratingsQB!(qbIdx, 7) * 10) / 10
+
+    End Select
+
+    QBRating! = ratingsQB!(qbIdx, 7)
 
 End Function
